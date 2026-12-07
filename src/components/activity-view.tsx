@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Check, ClipboardList, FilePenLine, History, Info
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useState } from "react"
+import { recordHref } from "@/lib/record-href"
 import { actionText, activityMatches, canSeeActivity, letterDestination, type Activity } from "@/lib/activity"
 import { formatJalali, toFa } from "@/lib/dates"
 import { canEditForm } from "@/lib/forms"
@@ -95,8 +96,8 @@ function SubjectHistory({ events }: { events: Activity[] }) {
       <header className="page-heading"><div><p className="heading-note">پیگیری {subjectNames[latest.subject]}</p>
         <h1>{latest.title}</h1><p className="heading-note">{companies[latest.companyId].full} {latest.code && <bdi> · {toFa(latest.code)}</bdi>}</p>
       </div>
-        {letter && <Link className="primary-action" href={`/letters/${encodeURIComponent(letter.id)}`}>باز کردن نامه<ArrowLeft size={15} /></Link>}
-        {form && <Link className="primary-action" href={`/forms/${encodeURIComponent(form.id)}`}>باز کردن فرم<ArrowLeft size={15} /></Link>}
+        {letter && <Link className="primary-action" href={recordHref("letters", letter.id)}>باز کردن نامه<ArrowLeft size={15} /></Link>}
+        {form && <Link className="primary-action" href={recordHref("forms", form.id)}>باز کردن فرم<ArrowLeft size={15} /></Link>}
       </header>
       {letter && <p className="activity-current"><ClipboardList size={18}/><strong>وضعیت فعلی</strong>{letterDestination(letter)}</p>}
       <section className="surface activity-panel">

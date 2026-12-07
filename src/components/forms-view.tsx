@@ -7,6 +7,7 @@ import {
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { recordHref } from "@/lib/record-href"
 import { toFa } from "@/lib/dates"
 import { availableForms, formHref, type EmployeeForm } from "@/lib/employee-forms"
 import { copyForm } from "@/lib/form-builder"
@@ -75,7 +76,7 @@ export function FormsView({ choosing = false }: { choosing?: boolean }) {
           {drafts.map((draft) => (
             <div key={draft.id} className="managed-row">
               <div><strong>{draft.title || "فرم بی‌نام"}</strong><small>پیش‌نویس</small></div>
-              <Link className="quiet-link" href={`/forms/${draft.id}`}>ادامه ویرایش<ChevronLeft size={15} /></Link>
+              <Link className="quiet-link" href={recordHref("forms", draft.id)}>ادامه ویرایش<ChevronLeft size={15} /></Link>
               {discardId === draft.id ? <>
                 <button type="button" className="quiet-link" onClick={() => setDiscardId("")}>انصراف</button>
                 <button type="button" className="quiet-link" onClick={() => { store.discardDraft(draft.id); setDiscardId("") }}>بله، پیش‌نویس حذف شود</button>
@@ -85,11 +86,11 @@ export function FormsView({ choosing = false }: { choosing?: boolean }) {
           {editable.map((form) => (
             <div key={form.id} className="managed-row">
               <div><strong>{form.title}</strong><small>منتشرشده</small></div>
-              {!drafts.some((item) => item.id === form.id) && <Link className="quiet-link" aria-label={`ویرایش ${form.title}`} href={`/forms/${form.id}`}><FilePenLine size={15} />ویرایش</Link>}
+              {!drafts.some((item) => item.id === form.id) && <Link className="quiet-link" aria-label={`ویرایش ${form.title}`} href={recordHref("forms", form.id)}><FilePenLine size={15} />ویرایش</Link>}
               <button className="quiet-link" type="button" aria-label={`ساخت فرم مشابه ${form.title}`} onClick={() => {
                 const draft = copyForm(form, user)
                 store.saveDraft(draft)
-                router.push(`/forms/${draft.id}`)
+                router.push(recordHref("forms", draft.id))
               }}><CopyPlus size={15} />ساخت فرم مشابه</button>
             </div>
           ))}

@@ -3,6 +3,7 @@
 import { ArrowUpLeft, Search, X } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
+import { recordHref } from "@/lib/record-href"
 import { actorName } from "@/lib/org"
 import { hasReachedDesk, matchesQuery, sortByUrgency } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
@@ -39,7 +40,7 @@ export function DeskSearch() {
         : <kbd dir="ltr" aria-hidden="true">Ctrl K</kbd>}
       {open && <div className="search-results">
         {results.length ? results.map((letter) => (
-          <Link key={letter.id} href={`/letters/${letter.id}`} onClick={() => { setFocused(false); setSearch("") }}>
+          <Link key={letter.id} href={recordHref("letters", letter.id)} onClick={() => { setFocused(false); setSearch("") }}>
             <span><strong>{letter.title}</strong><small>{actorName(letter.requesterId)} · <bdi>{letter.code}</bdi></small></span>
             <ArrowUpLeft size={15} />
           </Link>

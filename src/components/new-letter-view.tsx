@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 import { FormIcon, FormsView, RequestSteps } from "@/components/forms-view"
 import { RequestReview } from "@/components/request-review"
+import { recordHref } from "@/lib/record-href"
 import { formatJalali, formatToman, parseAmount, TODAY, toFa } from "@/lib/dates"
 import { availableForms, inputErrors, prepareRequest, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
 import { validateForm } from "@/lib/forms"
@@ -89,7 +90,7 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
           toast.success("درخواست شما ارسال شد.")
           setValues({})
           setReview(null)
-          router.replace(`/letters/${result.id}`)
+          router.replace(recordHref("letters", result.id))
         }}
       />
     )

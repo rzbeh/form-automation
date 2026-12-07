@@ -54,7 +54,7 @@ export function LetterDocument({ letter, code, attachments = [], showTitle, chil
                 {file.document && <small className="text-muted-foreground">{file.meta}</small>}
               </span>
               {file.document === "feed-estimate" ?
-                <a className="quiet-link shrink-0" href="/documents/feed-estimate.pdf" target="_blank" rel="noopener noreferrer">مشاهده پیش‌فاکتور</a> :
+                <a className="quiet-link shrink-0" href={`${process.env.NEXT_PUBLIC_BASE_PATH}/documents/feed-estimate.pdf`} target="_blank" rel="noopener noreferrer">مشاهده پیش‌فاکتور</a> :
                 <span className="text-muted-foreground">{toFa(file.meta)} · بدون فایل</span>}
             </li>
           ))}

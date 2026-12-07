@@ -10,6 +10,7 @@ import { useState } from "react"
 import { LetterTable } from "@/components/letter-table"
 import { PriorityChip } from "@/components/chips"
 import { Avatar } from "@/components/person"
+import { recordHref } from "@/lib/record-href"
 import { formatJalali, formatToman, monthName, TODAY, toFa, weekdayIndex } from "@/lib/dates"
 import { actorName, companies } from "@/lib/org"
 import { activeStep, hasReachedDesk, isActionable, isOverdue, matchesQuery, onDesk, progressOf, sortByUrgency, waitingAhead } from "@/lib/selectors"
@@ -64,7 +65,7 @@ export function DashboardView() {
             {isOverdue(decision) && <strong className="deadline-warning">{decision.deadline.m === TODAY.m && decision.deadline.y === TODAY.y ? `${toFa(TODAY.d - decision.deadline.d)} روز ` : ""}گذشته از مهلت</strong>}
           </div>
         </div>
-        <Link className="primary-action" href={`/letters/${decision.id}`}>بررسی و تصمیم<ArrowLeft size={16} /></Link>
+        <Link className="primary-action" href={recordHref("letters", decision.id)}>بررسی و تصمیم<ArrowLeft size={16} /></Link>
       </section>}
 
       <div className="dashboard-columns">
@@ -133,7 +134,7 @@ function DeadlineCalendar({ letters }: { letters: Letter[] }) {
       </div>
       <div className="daily-agenda" aria-live="polite">
         <strong>{toFa(selected)} {monthName(TODAY.m)}</strong>
-        {due.length ? due.map((letter) => <Link key={letter.id} href={`/letters/${letter.id}`}>{letter.title}<ChevronLeft size={13} /></Link>)
+        {due.length ? due.map((letter) => <Link key={letter.id} href={recordHref("letters", letter.id)}>{letter.title}<ChevronLeft size={13} /></Link>)
           : <span>برای این روز مهلتی ثبت نشده است.</span>}
       </div>
     </div>
@@ -149,7 +150,7 @@ function FocusLetter({ letter, pending }: { letter: Letter; pending: boolean }) 
     <p>{letter.status === "returned" ? "اصلاح و ارسال دوباره" : step?.title}</p>
     <div className="focus-progress"><span>پیشرفت گردش نامه</span><b>{toFa(percent)}٪</b></div>
     <div className="focus-track"><i style={{ width: `${percent}%` }} /></div>
-    <Link href={`/letters/${letter.id}`}>{pending ? "بررسی درخواست" : "مشاهده نامه"}<ArrowLeft size={15} /></Link>
+    <Link href={recordHref("letters", letter.id)}>{pending ? "بررسی درخواست" : "مشاهده نامه"}<ArrowLeft size={15} /></Link>
   </section>
 }
 
@@ -157,7 +158,7 @@ function Lane({ title, tone, letters }: { title: string; tone: string; letters: 
   return <section className={`desk-lane tone-${tone}`}>
     <header><i /><h3>{title}</h3><span>{toFa(letters.length)}</span></header>
     {letters.length ? letters.slice(0, 3).map((letter) => (
-      <Link key={letter.id} className="lane-letter" href={`/letters/${letter.id}`}>
+      <Link key={letter.id} className="lane-letter" href={recordHref("letters", letter.id)}>
         <small><bdi>{letter.code}</bdi><ArrowDownLeft size={13} /></small>
         <strong>{letter.title}</strong>
         <span><Avatar userId={letter.requesterId} size="sm" />{actorName(letter.requesterId)}</span>

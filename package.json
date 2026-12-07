@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev -p 4178",
     "build": "next build",
+    "build:pages": "node scripts/build-pages.mjs",
     "start": "next start -p 4178",
     "lint": "eslint",
     "test": "node --import tsx --test src/lib/workflow.test.ts src/lib/forms.test.ts src/lib/activity.test.ts"

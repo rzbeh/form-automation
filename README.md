@@ -33,6 +33,8 @@
 
 ## اجرا
 
+نسخه آنلاین در [سایت دمو](https://rzbeh.github.io/form-automation/) و [میز مدیرعامل](https://rzbeh.github.io/form-automation/demo/ceo/) در دسترس است. برای بازسازی نسخه GitHub Pages، `npm run build:pages` را اجرا کنید. فایل‌های پوشه `out` در ریشه شاخه `gh-pages` منتشر می‌شوند.
+
 ```bash
 npm install
 npm run dev

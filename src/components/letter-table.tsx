@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import type { ReactNode } from "react"
 import { PriorityChip, ProgressMeter, StatusChip } from "@/components/chips"
+import { recordHref } from "@/lib/record-href"
 import { formatJalali } from "@/lib/dates"
 import { actorName, companies } from "@/lib/org"
 import { isOverdue, progressOf } from "@/lib/selectors"
@@ -34,8 +35,8 @@ export function LetterTable({ letters, empty }: { letters: Letter[]; empty: Reac
     <table className="letter-table">
       <thead><tr><th>موضوع نامه</th><th>وضعیت</th><th>پیشرفت</th><th>اولویت</th><th>مهلت</th><th><span className="sr-only">مشاهده نامه</span></th></tr></thead>
       <tbody>{letters.map((letter) => (
-        <tr key={letter.id} onClick={(event) => { if (!(event.target as Element).closest("a")) router.push(`/letters/${letter.id}`) }}>
-          <td><Link href={`/letters/${letter.id}`}><Subject letter={letter} /></Link></td>
+        <tr key={letter.id} onClick={(event) => { if (!(event.target as Element).closest("a")) router.push(recordHref("letters", letter.id)) }}>
+          <td><Link href={recordHref("letters", letter.id)}><Subject letter={letter} /></Link></td>
           <td><StatusChip status={letter.status} /></td>
           <td><ProgressMeter value={progressOf(letter)} /></td>
           <td><PriorityChip priority={letter.priority} /></td>
@@ -45,7 +46,7 @@ export function LetterTable({ letters, empty }: { letters: Letter[]; empty: Reac
       ))}</tbody>
     </table>
     <ul className="mobile-letters">{letters.map((letter) => (
-      <li key={letter.id}><Link href={`/letters/${letter.id}`}>
+      <li key={letter.id}><Link href={recordHref("letters", letter.id)}>
         <Subject letter={letter} /><span className="mobile-letter-meta"><StatusChip status={letter.status} /><PriorityChip priority={letter.priority} />
           <span className={isOverdue(letter) ? "due-date overdue" : "due-date"}>{isOverdue(letter) ? "عقب‌افتاده · " : ""}{formatJalali(letter.deadline, false)}</span></span>
       </Link></li>

@@ -240,7 +240,7 @@ export function Shell({ children }: { children: ReactNode }) {
 }
 
 function DeskLinks({ main }: { main: RefObject<HTMLElement | null> }) {
-  const pathname = usePathname()
+  const pathname = usePathname().replace(/\/$/, "") || "/"
   const { cartableTab, setCartableTab, currentUser } = useStore()
   useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [main, pathname])
 

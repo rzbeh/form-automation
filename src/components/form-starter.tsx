@@ -4,6 +4,7 @@ import { ArrowRight, BriefcaseBusiness, ChevronLeft, ClipboardList, CopyPlus, Sh
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { RequestSteps } from "@/components/forms-view"
+import { recordHref } from "@/lib/record-href"
 import { builderSteps, copyForm, startFromPreset, starters } from "@/lib/form-builder"
 import { canBuildForms, canEditForm, canFileForm } from "@/lib/forms"
 import { useStore } from "@/lib/store"
@@ -21,7 +22,7 @@ export function FormStarter() {
   const existing = store.forms.filter((form) => canEditForm(user, form) || canFileForm(form, user))
   function open(draft: FormTemplate) {
     store.saveDraft(draft)
-    router.push(`/forms/${draft.id}`)
+    router.push(recordHref("forms", draft.id))
   }
   return (
     <div className="request-workspace">
