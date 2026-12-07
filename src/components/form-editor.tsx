@@ -1,10 +1,14 @@
 "use client"
 
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useRef, useState, type ReactNode } from "react"
 import { RoutePreview } from "@/components/route-preview"
+import { RequestEditor } from "@/components/new-letter-view"
+import { GuidedForm } from "@/components/guided-form"
+import { useAddedQuestionFocus } from "@/components/use-added-question-focus"
+import { templateChoice } from "@/lib/employee-forms"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -18,6 +22,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { formatJalali, formatToman, TODAY } from "@/lib/dates"
 import {
   canEditForm,
+  canFileForm,
+  rulesForForm,
   stepsForForm,
   SYSTEM_VARIABLES,
   unusedFields,
@@ -56,49 +62,56 @@ const spaces: { id: CompanyId | "all"; label: string }[] = [
 
 export function FormEditor({ id }: { id: string }) {
   const store = useStore()
+  const user = store.currentUser
+  const published = store.forms.find((item) => item.id === id)
+  const draft = store.formDrafts.find((item) => item.id === id && canEditForm(user, item))
+  const form = draft ?? published
+  if (form && canEditForm(user, form)) {
+    return <GuidedForm key={`${user.id}/${id}`} form={form} advanced={<TemplateEditor form={form} />} />
+  }
+  if (form && canFileForm(form, user) && !validateForm(form)) {
+    return <RequestEditor key={`${user.id}/${id}`} form={templateChoice(form)} />
+  }
+  return (
+    <div className="surface px-6 py-16 text-center">
+      <h1 className="text-lg font-semibold">این فرم در دسترس نیست</h1>
+      <Link href="/forms" className="mt-4 inline-block text-sm font-medium">بازگشت به فرم‌های من</Link>
+    </div>
+  )
+}
+
+function TemplateEditor({ form }: { form: FormTemplate }) {
+  const store = useStore()
+  const user = store.currentUser
   const router = useRouter()
-  const form = store.forms.find((item) => item.id === id)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
+  const { focusAfterAdd, questionRef } = useAddedQuestionFocus()
   const [amount, setAmount] = useState(145_000_000)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [previewId, setPreviewId] = useState("")
-
-  if (!form) {
-    return (
-      <div className="rounded-[22px] bg-white px-6 py-16 text-center ring-1 ring-black/5">
-        <h1 className="text-lg font-semibold">این فرم در فهرست نیست</h1>
-        <Link href="/forms" className="mt-4 inline-block text-sm font-medium">
-          برگشت به فرم‌ساز
-        </Link>
-      </div>
-    )
-  }
-
-  const user = store.currentUser
-  const editable = canEditForm(user, form)
+  const [panel, setPanel] = useState("اطلاعات فرم")
   const holding = user.companyId === "holding"
   const pool = store.users.filter((item) => form.companyId === "all" || item.companyId === form.companyId)
   const person = pool.some((item) => item.id === user.id) ? user.id : (pool[0]?.id ?? user.id)
   const requester = pool.some((item) => item.id === previewId) ? previewId : person
   const hasAmount = form.fields.some((field) => field.type === "amount")
   const steps = stepsForForm(form, requester, hasAmount ? amount : null)
+  const rules = rulesForForm(form)
   const problem = validateForm(form)
   const unused = unusedFields(form)
   const scope = form.companyId === "all" ? "هر چهار فضا" : companies[form.companyId].name
 
   function save(next: FormTemplate) {
-    if (!editable) return
-    store.saveForm(next)
+    store.saveDraft(next.route === form.route ? next : { ...next, policy: undefined })
   }
 
   function insertVariable(key: string) {
-    if (!editable) return
     const token = `{{${key}}}`
     const el = bodyRef.current
-    const start = el?.selectionStart ?? form!.body.length
+    const start = el?.selectionStart ?? form.body.length
     const end = el?.selectionEnd ?? start
-    const body = form!.body.slice(0, start) + token + form!.body.slice(end)
-    save({ ...form!, body })
+    const body = form.body.slice(0, start) + token + form.body.slice(end)
+    save({ ...form, body })
     requestAnimationFrame(() => {
       const node = bodyRef.current
       if (!node) return
@@ -110,8 +123,8 @@ export function FormEditor({ id }: { id: string }) {
 
   function updateField(fieldId: string, patch: Partial<FormField>) {
     save({
-      ...form!,
-      fields: form!.fields.map((field) => (field.id === fieldId ? { ...field, ...patch } : field)),
+      ...form,
+      fields: form.fields.map((field) => (field.id === fieldId ? { ...field, ...patch } : field)),
     })
   }
 
@@ -120,12 +133,13 @@ export function FormEditor({ id }: { id: string }) {
     const field: FormField = {
       id: `f-${id}`,
       label: "فیلد تازه",
-      variable: `فیلد${form!.fields.length + 1}`,
+      variable: `فیلد${form.fields.length + 1}`,
       type: "text",
       required: true,
       options: [],
     }
-    save({ ...form!, fields: [...form!.fields, field] })
+    focusAfterAdd(field.id)
+    save({ ...form, fields: [...form.fields, field] })
   }
 
   function addRule(kind: RouteKind, when: RouteWhen) {
@@ -143,17 +157,17 @@ export function FormEditor({ id }: { id: string }) {
       when,
       userId: kind === "person" ? "mina" : undefined,
     }
-    save({ ...form!, route: [...form!.route, rule] })
+    save({ ...form, route: [...rules, rule] })
   }
 
   function moveRule(index: number, direction: -1 | 1) {
-    const next = [...form!.route]
+    const next = [...rules]
     const target = index + direction
     const current = next[index]
     if (!current || target < 0 || target >= next.length) return
     next.splice(index, 1)
     next.splice(target, 0, current)
-    save({ ...form!, route: next })
+    save({ ...form, route: next })
   }
 
   const sample = sampleValues(form, requester, amount)
@@ -163,18 +177,17 @@ export function FormEditor({ id }: { id: string }) {
       <section className="surface p-5 md:p-6">
         <Link href="/forms" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <ArrowRight className="size-3.5" />
-          فرم‌ساز
+          فرم‌های من
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold">{form.title}</h1>
+            <h2 className="text-xl font-semibold">{form.title}</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               <span className="font-semibold text-foreground">{scope}</span>
               {" · "}{actorName(form.ownerId)}
             </p>
           </div>
-          {editable ? (
-            confirmDelete ? (
+          {confirmDelete ? (
               <div className="flex gap-2">
                 <Button variant="outline" className="rounded-xl" onClick={() => setConfirmDelete(false)}>
                   انصراف
@@ -192,203 +205,197 @@ export function FormEditor({ id }: { id: string }) {
               </div>
             ) : (
               <Button variant="outline" className="rounded-xl" onClick={() => setConfirmDelete(true)}>
-                حذف فرم
+                {store.forms.some((item) => item.id === form.id) ? "حذف فرم منتشرشده" : "حذف پیش‌نویس"}
               </Button>
-            )
-          ) : (
-            <p className="max-w-xs text-xs leading-6 text-muted-foreground">
-              این فرم را می‌خوانید. تغییرش با مدیر همین شرکت یا ستاد هلدینگ است.
-            </p>
           )}
         </div>
 
-        <div className="mt-6 grid gap-4">
-          <Field label="نام فرم">
-            <Input
-              value={form.title}
-              disabled={!editable}
-              onChange={(event) => save({ ...form, title: event.target.value })}
-              className="h-10 rounded-xl bg-white"
-            />
-          </Field>
-          <Field label="این فرم مال کدام فضاست">
-            {holding && editable ? (
-              <Select
-                value={form.companyId}
-                onValueChange={(value) => save({ ...form, companyId: (value ?? form.companyId) as FormTemplate["companyId"] })}
-              >
-                <SelectTrigger className="h-10 w-full rounded-xl bg-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {spaces.map((space) => (
-                    <SelectItem key={space.id} value={space.id}>
-                      {space.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <p className="text-sm font-semibold">{scope}</p>
-            )}
-          </Field>
-          <Field label="شرح کوتاه برای فهرست">
-            <Textarea
-              value={form.summary}
-              disabled={!editable}
-              onChange={(event) => save({ ...form, summary: event.target.value })}
-              className="min-h-20 rounded-xl bg-white"
-            />
-          </Field>
+        <div className="editor-sections" role="group" aria-label="بخش‌های تنظیم فرم">
+          {["اطلاعات فرم", "پرسش‌ها", "متن نامه", "تأییدکنندگان"].map((name) => (
+            <button type="button" key={name} aria-pressed={name === panel} onClick={() => setPanel(name)}>{name}</button>
+          ))}
         </div>
-
-        <div className="mt-8 flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">فیلدها و متغیرها</h2>
-          {editable ? (
-            <Button variant="outline" className="rounded-xl" onClick={addField}>
-              فیلد تازه
-            </Button>
-          ) : null}
-        </div>
-        <div className="mt-3 grid gap-3">
-          {form.fields.map((field) => (
-            <div key={field.id} className="rounded-2xl bg-[#f7f7f8] p-3 ring-1 ring-black/5">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="عنوان">
-                  <Input
-                    value={field.label}
-                    disabled={!editable}
-                    onChange={(event) => updateField(field.id, { label: event.target.value })}
-                    className="h-10 rounded-xl bg-white"
-                  />
-                </Field>
-                <Field label="متغیر">
-                  <Input
-                    value={field.variable}
-                    disabled={!editable}
-                    onChange={(event) => updateField(field.id, { variable: event.target.value.trim() })}
-                    className="h-10 rounded-xl bg-white"
-                    dir="rtl"
-                  />
-                </Field>
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                <Field label="نوع">
-                  <Select
-                    value={field.type}
-                    disabled={!editable}
-                    onValueChange={(value) =>
-                      updateField(field.id, {
-                        type: (value ?? field.type) as FieldType,
-                        options: value === "select" && field.options.length < 2 ? ["گزینه اول", "گزینه دوم"] : field.options,
-                      })
-                    }
-                  >
-                    <SelectTrigger className="h-10 w-full rounded-xl bg-white">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {fieldTypes.map((type) => (
-                        <SelectItem key={type.id} value={type.id}>
-                          {type.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <button
-                  type="button"
-                  disabled={!editable}
-                  onClick={() => updateField(field.id, { required: !field.required })}
-                  className="h-10 rounded-xl bg-white px-3 text-xs font-medium ring-1 ring-black/10 disabled:opacity-50"
+        <section hidden={panel !== "اطلاعات فرم"}>
+          <div className="mt-6 grid gap-4">
+            <Field label="نام فرم">
+              <Input
+                value={form.title}
+                onChange={(event) => save({ ...form, title: event.target.value })}
+                className="h-10 rounded-xl bg-white"
+              />
+            </Field>
+            <Field label="شرکت‌های استفاده‌کننده">
+              {holding ? (
+                <Select
+                  value={form.companyId}
+                  onValueChange={(value) => save({ ...form, companyId: (value ?? form.companyId) as FormTemplate["companyId"] })}
                 >
-                  {field.required ? "الزامی" : "اختیاری"}
-                </button>
-              </div>
-              {field.type === "select" ? (
-                <div className="mt-3">
-                  <Field label="گزینه‌ها، با ویرگول">
+                  <SelectTrigger className="h-10 w-full rounded-xl bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {spaces.map((space) => (
+                      <SelectItem key={space.id} value={space.id}>
+                        {space.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <p className="text-sm font-semibold">{scope}</p>
+              )}
+            </Field>
+            <Field label="شرح کوتاه برای فهرست">
+              <Textarea
+                value={form.summary}
+                onChange={(event) => save({ ...form, summary: event.target.value })}
+                className="min-h-20 rounded-xl bg-white"
+              />
+            </Field>
+          </div>
+
+        </section>
+        <section hidden={panel !== "پرسش‌ها"}>
+          <div className="mt-6 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">پرسش‌های فرم</h2>
+            <Button variant="outline" className="rounded-xl" onClick={addField}>
+              افزودن پرسش
+            </Button>
+          </div>
+          <div className="mt-3 grid gap-3">
+            {form.fields.map((field) => (
+              <div key={field.id} ref={questionRef} data-question-id={field.id} className="rounded-2xl bg-[#f7f7f8] p-3 ring-1 ring-black/5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label htmlFor={`question-title-${field.id}`} className="text-sm font-medium">عنوان</label>
+                  <button
+                    type="button"
+                    className="field-delete"
+                    aria-label={`حذف این فیلد، ${field.label || field.variable}`}
+                    onClick={() => save({ ...form, fields: form.fields.filter((item) => item.id !== field.id) })}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />حذف این فیلد
+                  </button>
+                </div>
+                <Input
+                  id={`question-title-${field.id}`}
+                  value={field.label}
+                  onChange={(event) => updateField(field.id, { label: event.target.value })}
+                  className="h-10 w-full rounded-xl bg-white"
+                />
+                <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+                  <Field label="متغیر">
                     <Input
-                      value={field.options.join("، ")}
-                      disabled={!editable}
-                      onChange={(event) =>
+                      value={field.variable}
+                      onChange={(event) => updateField(field.id, { variable: event.target.value.trim() })}
+                      className="h-10 rounded-xl bg-white"
+                      dir="rtl"
+                    />
+                  </Field>
+                  <Field label="نوع">
+                    <Select
+                      value={field.type}
+                      onValueChange={(value) =>
                         updateField(field.id, {
-                          options: event.target.value.split(/[،,]/).map((item) => item.trim()),
+                          type: (value ?? field.type) as FieldType,
+                          options: value === "select" && field.options.length < 2 ? ["گزینه اول", "گزینه دوم"] : field.options,
+                        })
+                      }
+                    >
+                      <SelectTrigger className="h-10 w-full rounded-xl bg-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {fieldTypes.map((type) => (
+                          <SelectItem key={type.id} value={type.id}>
+                            {type.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <button
+                    type="button"
+                    onClick={() => updateField(field.id, { required: !field.required })}
+                    className="h-10 rounded-xl bg-white px-3 text-xs font-medium ring-1 ring-black/10 disabled:opacity-50"
+                  >
+                    {field.required ? "الزامی" : "اختیاری"}
+                  </button>
+                </div>
+                {field.type === "select" ? (
+                  <div className="mt-3">
+                    <Field label="گزینه‌ها، با ویرگول">
+                      <Input
+                        value={field.options.join("، ")}
+                        onChange={(event) =>
+                          updateField(field.id, {
+                            options: event.target.value.split(/[،,]/).map((item) => item.trim()),
+                          })
+                        }
+                        className="h-10 rounded-xl bg-white"
+                      />
+                    </Field>
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+
+        </section>
+        <section hidden={panel !== "متن نامه"}>
+          <h2 className="mt-6 text-sm font-semibold">متن نامه</h2>
+          <p className="mt-1 text-xs leading-6 text-muted-foreground">
+            متغیر را در جایی از متن بگذارید که موقع پر کردن فرم باید عوض شود. نام، سمت، شرکت و تاریخ را سامانه خودش می‌گذارد.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {[...SYSTEM_VARIABLES, ...form.fields.map((field) => field.variable)].filter(Boolean).map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => insertVariable(key)}
+                className="rounded-full bg-[#f6f6f7] px-2.5 py-1 text-[11px] font-medium ring-1 ring-black/5 disabled:opacity-60"
+              >
+                {`{{${key}}}`}
+              </button>
+            ))}
+          </div>
+          <Textarea
+            ref={bodyRef}
+            aria-label="متن نامه"
+            value={form.body}
+            onChange={(event) => save({ ...form, body: event.target.value })}
+            className="mt-3 min-h-40 rounded-xl bg-white leading-8"
+          />
+          {problem ? <p className="mt-3 text-sm text-[#b42318]">{problem}</p> : null}
+          {!problem && unused.length > 0 ? (
+            <p className="mt-3 text-xs leading-6 text-muted-foreground">
+              این متغیرها هنوز داخل متن نیستند: {unused.map((field) => field.variable).join("، ")}
+            </p>
+          ) : null}
+
+        </section>
+        <section hidden={panel !== "تأییدکنندگان"}>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">مسیر</h2>
+          </div>
+          <p className="mt-1 text-xs leading-6 text-muted-foreground">
+            ایستگاه بالا اول اجرا می‌شود. اگر ثبت‌کننده خودش همان مسئول باشد، آن ایستگاه از مسیرش حذف می‌شود.
+          </p>
+          <ol className="mt-3 grid gap-2">
+            {rules.map((rule, index) => (
+              <li key={rule.id} className="rounded-2xl bg-[#f7f7f8] p-3 ring-1 ring-black/5">
+                <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+                  <Field label={whenLabel(rule.when)}>
+                    <Input
+                      value={rule.title}
+                      onChange={(event) =>
+                        save({
+                          ...form,
+                          route: rules.map((item) => (item.id === rule.id ? { ...item, title: event.target.value } : item)),
                         })
                       }
                       className="h-10 rounded-xl bg-white"
                     />
                   </Field>
-                </div>
-              ) : null}
-              {editable ? (
-                <button
-                  type="button"
-                  className="mt-3 text-xs text-muted-foreground"
-                  onClick={() => save({ ...form, fields: form.fields.filter((item) => item.id !== field.id) })}
-                >
-                  حذف این فیلد
-                </button>
-              ) : null}
-            </div>
-          ))}
-        </div>
-
-        <h2 className="mt-8 text-sm font-semibold">متن نامه</h2>
-        <p className="mt-1 text-xs leading-6 text-muted-foreground">
-          متغیر را در جایی از متن بگذارید که موقع پر کردن فرم باید عوض شود. نام، سمت، شرکت و تاریخ را سامانه خودش می‌گذارد.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {[...SYSTEM_VARIABLES, ...form.fields.map((field) => field.variable)].filter(Boolean).map((key) => (
-            <button
-              key={key}
-              type="button"
-              disabled={!editable}
-              onClick={() => insertVariable(key)}
-              className="rounded-full bg-[#f6f6f7] px-2.5 py-1 text-[11px] font-medium ring-1 ring-black/5 disabled:opacity-60"
-            >
-              {`{{${key}}}`}
-            </button>
-          ))}
-        </div>
-        <Textarea
-          ref={bodyRef}
-          value={form.body}
-          disabled={!editable}
-          onChange={(event) => save({ ...form, body: event.target.value })}
-          className="mt-3 min-h-40 rounded-xl bg-white leading-8"
-        />
-        {problem ? <p className="mt-3 text-sm text-[#b42318]">{problem}</p> : null}
-        {!problem && unused.length > 0 ? (
-          <p className="mt-3 text-xs leading-6 text-muted-foreground">
-            این متغیرها هنوز داخل متن نیستند: {unused.map((field) => field.variable).join("، ")}
-          </p>
-        ) : null}
-
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold">مسیر</h2>
-        </div>
-        <p className="mt-1 text-xs leading-6 text-muted-foreground">
-          ایستگاه بالا اول اجرا می‌شود. اگر ثبت‌کننده خودش همان مسئول باشد، آن ایستگاه از مسیرش حذف می‌شود.
-        </p>
-        <ol className="mt-3 grid gap-2">
-          {form.route.map((rule, index) => (
-            <li key={rule.id} className="rounded-2xl bg-[#f7f7f8] p-3 ring-1 ring-black/5">
-              <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                <Field label={whenLabel(rule.when)}>
-                  <Input
-                    value={rule.title}
-                    disabled={!editable}
-                    onChange={(event) =>
-                      save({
-                        ...form,
-                        route: form.route.map((item) => (item.id === rule.id ? { ...item, title: event.target.value } : item)),
-                      })
-                    }
-                    className="h-10 rounded-xl bg-white"
-                  />
-                </Field>
-                {editable ? (
                   <div className="flex gap-2">
                     <button type="button" className="h-10 rounded-xl bg-white px-3 text-xs ring-1 ring-black/10" onClick={() => moveRule(index, -1)}>
                       بالاتر
@@ -399,48 +406,45 @@ export function FormEditor({ id }: { id: string }) {
                     <button
                       type="button"
                       className="h-10 rounded-xl bg-white px-3 text-xs ring-1 ring-black/10"
-                      onClick={() => save({ ...form, route: form.route.filter((item) => item.id !== rule.id) })}
+                      onClick={() => save({ ...form, route: rules.filter((item) => item.id !== rule.id) })}
                     >
                       حذف
                     </button>
                   </div>
-                ) : null}
-              </div>
-              {rule.kind === "person" ? (
-                <div className="mt-3">
-                  <Field label="شخص">
-                    <Select
-                      value={rule.userId ?? "mina"}
-                      disabled={!editable}
-                      onValueChange={(value) =>
-                        save({
-                          ...form,
-                          route: form.route.map((item) =>
-                            item.id === rule.id ? { ...item, userId: String(value ?? "mina") } : item
-                          ),
-                        })
-                      }
-                    >
-                      <SelectTrigger className="h-10 w-full rounded-xl bg-white">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {store.users.map((item) => (
-                          <SelectItem key={item.id} value={item.id}>
-                            {item.name} · {companies[item.companyId].name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
                 </div>
-              ) : (
-                <p className="mt-2 text-[11px] text-muted-foreground">{ruleKindLabel(rule.kind)}</p>
-              )}
-            </li>
-          ))}
-        </ol>
-        {editable ? (
+                {rule.kind === "person" ? (
+                  <div className="mt-3">
+                    <Field label="شخص">
+                      <Select
+                        value={rule.userId ?? "mina"}
+                        onValueChange={(value) =>
+                          save({
+                            ...form,
+                            route: rules.map((item) =>
+                              item.id === rule.id ? { ...item, userId: String(value ?? "mina") } : item
+                            ),
+                          })
+                        }
+                      >
+                        <SelectTrigger className="h-10 w-full rounded-xl bg-white">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {store.users.map((item) => (
+                            <SelectItem key={item.id} value={item.id}>
+                              {item.name} · {companies[item.companyId].name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  </div>
+                ) : (
+                  <p className="mt-2 text-[11px] text-muted-foreground">{ruleKindLabel(rule.kind)}</p>
+                )}
+              </li>
+            ))}
+          </ol>
           <div className="mt-3 flex flex-wrap gap-2">
             <Mini onClick={() => addRule("supervisor", "always")}>سرپرست سالن</Mini>
             <Mini onClick={() => addRule("company-manager", "always")}>مدیر شرکت</Mini>
@@ -448,7 +452,7 @@ export function FormEditor({ id }: { id: string }) {
             <Mini onClick={() => addRule("ceo", "above-group")}>مدیرعامل بالای سقف گروه</Mini>
             <Mini onClick={() => addRule("person", "always")}>شخص مشخص</Mini>
           </div>
-        ) : null}
+        </section>
       </section>
 
       <aside className="grid gap-4">

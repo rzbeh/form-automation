@@ -1,15 +1,23 @@
-import { personMark, userById } from "@/lib/org"
+"use client"
 
-export function Avatar({ userId, size = "md" }: { userId: string; size?: "sm" | "md" }) {
+import Image from "next/image"
+import { personMark, userById } from "@/lib/org"
+import { useProfilePhoto } from "@/lib/profile-photo"
+
+const sizes = { sm: "size-7 text-[11px]", md: "size-9 text-xs", lg: "size-24 text-3xl" }
+
+export function Avatar({ userId, size = "md" }: { userId: string; size?: keyof typeof sizes }) {
   const user = userById(userId)
-  const dimension = size === "sm" ? "size-7 text-[11px]" : "size-9 text-xs"
+  const photo = useProfilePhoto(userId)
   return (
     <span
-      className={`grid ${dimension} shrink-0 place-items-center rounded-full font-semibold`}
+      className={`grid ${sizes[size]} shrink-0 place-items-center overflow-hidden rounded-full font-semibold`}
       style={{ background: user?.bg ?? "#eee", color: user?.fg ?? "#222" }}
       aria-hidden
     >
-      {personMark(user?.name ?? "؟")}
+      {photo
+        ? <Image src={photo} width={96} height={96} unoptimized alt="" className="size-full object-cover" />
+        : personMark(user?.name ?? "؟")}
     </span>
   )
 }

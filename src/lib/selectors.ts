@@ -34,11 +34,15 @@ export function isCopy(letter: Letter, userId: string): boolean {
 
 export function isInvolved(letter: Letter, userId: string): boolean {
   if (letter.requesterId === userId) return true
-  return letter.steps.some((step) => step.assigneeIds.includes(userId))
+  return actedPreviously(letter, userId) || letter.steps.some((step) => step.assigneeIds.includes(userId))
+}
+
+function actedPreviously(letter: Letter, userId: string): boolean {
+  return letter.thread.some((event) => event.userId === userId && event.action && event.action !== "note")
 }
 
 export function hasReachedDesk(letter: Letter, userId: string): boolean {
-  return letter.requesterId === userId || letter.steps.some((step) =>
+  return letter.requesterId === userId || actedPreviously(letter, userId) || letter.steps.some((step) =>
     step.assigneeIds.includes(userId) &&
     (step.mode === "cc" || step.status !== "waiting" || step.decisions.some((decision) => decision.userId === userId))
   )

@@ -2,7 +2,9 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { day, TODAY } from "./dates"
 import { hasReachedDesk, isActionable, waitingAhead } from "./selectors"
-import { initialLetters } from "./seed"
+import { initialCeoLetters, initialLetters, refreshSampleEvidence } from "./seed"
+import { prepareRequest, revisionForm } from "./employee-forms"
+import { userById } from "./org"
 import { act, buildSteps, createLetter, resubmit } from "./workflow"
 
 function letter(id: string) {
@@ -10,6 +12,63 @@ function letter(id: string) {
   if (!found) throw new Error(id)
   return found
 }
+
+test("return and revise the CEO sample without losing earlier decisions or its original estimate", () => {
+  const original = initialCeoLetters().find((item) => item.id === "feed-large")!
+  assert.ok(isActionable(original, "amirhossein"))
+  assert.deepEqual(original.steps.find((s) => s.id === "holding")?.decisions.map((d) => [d.userId, d.time]), [
+    ["homayoun", "10:15"], ["shahram", "11:20"],
+  ])
+  const returned = act(original, "amirhossein", "return", "برآورد را اصلاح کنید.", TODAY, "11:50")
+  assert.ok(returned.ok)
+  assert.equal(resubmit(returned.letter, "kamran", "مبلغ جدید در متن نامه", TODAY).ok, false)
+  const requester = userById("kamran")!
+  const edit = revisionForm(returned.letter, requester, [])
+  assert.ok(edit)
+  assert.equal(edit.values.tons, "180")
+  assert.equal(edit.values.amount, "860000000")
+  for (const [amount, hasHolding, amountLabel] of [
+    ["450000000", true, "۴۵۰ میلیون تومان"], ["145000000", false, "۱۴۵ میلیون تومان"],
+  ] as const) {
+    const preview = prepareRequest(edit.form, requester, { ...edit.values, amount }, original.createdAt)
+    assert.ok(preview.ok)
+    const result = resubmit(returned.letter, requester.id, preview.letter, TODAY)
+    assert.ok(result.ok)
+    const updated = result.letter
+    assert.equal(updated.code, original.code)
+    assert.equal(updated.amount, Number(amount))
+    assert.equal(updated.steps.some((s) => s.id === "ceo"), false)
+    assert.equal(updated.steps.some((s) => s.id === "holding"), hasHolding)
+    assert.equal(updated.steps.flatMap((s) => s.decisions).length, 0)
+    assert.ok(isActionable(updated, "elham"))
+    assert.ok(hasReachedDesk(updated, "amirhossein"))
+    assert.ok(!isActionable(updated, "amirhossein"))
+    assert.ok(updated.body.includes(amountLabel) && updated.summary.includes(amountLabel))
+    assert.ok(!updated.body.includes("۸۶۰"))
+    assert.deepEqual(updated.createdAt, original.createdAt)
+    assert.deepEqual(updated.attachments, original.attachments)
+    assert.ok(updated.thread.some((event) => event.action === "return" && event.userId === "amirhossein"))
+    assert.ok(updated.thread.some((event) => event.action === "approve" && event.userId === "shahram"))
+    const change = updated.thread.find((event) => event.action === "resubmit")
+    assert.equal(change?.userId, "kamran")
+    assert.ok(change?.text.includes("۸۶۰ میلیون تومان") && change.text.includes(amountLabel))
+  }
+})
+
+test("an existing feed sample gets the estimate and corrected history without resetting its state", () => {
+  const original = letter("feed-large")
+  const first = act(original, "homayoun", "approve", "بودجه تأمین شد.", TODAY)
+  assert.ok(first.ok)
+  const saved = first.letter
+  saved.attachments = [{ name: "برآورد خرید دان.xlsx", meta: "نمونه" }]
+  saved.thread.find((event) => event.id === "th-large-2")!.text += " مهلت ۱۲ آذر گذشته است."
+  const migrated = refreshSampleEvidence(saved)
+  assert.equal(migrated.attachments[0]?.document, "feed-estimate")
+  assert.ok(!migrated.thread.find((event) => event.id === "th-large-2")?.text.includes("مهلت"))
+  assert.ok(isActionable(migrated, "shahram"))
+  assert.ok(!isActionable(migrated, "homayoun"))
+  assert.deepEqual(migrated.thread.at(-1), saved.thread.at(-1))
+})
 
 test("leave approval moves from the supervisor to the farm manager", () => {
   const result = act(letter("leave-sara"), "reza", "approve", "پوشش شیفت کافی است.", TODAY)

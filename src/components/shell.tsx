@@ -7,10 +7,12 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  History,
   Inbox,
   LayoutDashboard,
   PenLine,
   RotateCcw,
+  UserRound,
 } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -44,7 +46,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { toFa } from "@/lib/dates"
-import { companies } from "@/lib/org"
+import { companies, managesCompany } from "@/lib/org"
 import type { CompanyId } from "@/lib/types"
 import { isActionable } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
@@ -53,8 +55,9 @@ const nav = [
   { href: "/", label: "میز کار", short: "میز", icon: LayoutDashboard, tab: null },
   { href: "/cartable", label: "کارتابل", short: "کارتابل", icon: Inbox, tab: "action" as const },
   { href: "/letters/new", label: "ثبت درخواست", short: "درخواست", icon: PenLine, tab: null },
-  { href: "/forms", label: "فرم‌ساز", short: "فرم‌ها", icon: Blocks, tab: null },
+  { href: "/forms", label: "فرم‌های من", short: "فرم‌ها", icon: Blocks, tab: null },
   { href: "/cartable", label: "بایگانی", short: "بایگانی", icon: Archive, tab: "archive" as const },
+  { href: "/activity", label: "گزارش فعالیت‌ها", short: "گزارش", icon: History, tab: null },
 ]
 
 const tenantGroups: { id: CompanyId; caption: string }[] = [
@@ -73,7 +76,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const waiting = store.letters.filter((letter) => isActionable(letter, store.currentUser.id)).length
 
   return (
-    <div className="desk-frame">
+    <>
       <div className="desk-window">
         <header className="desk-header">
             <Link href="/" aria-label="نامی طیور، میز کار" className="w-fit"><BrandMark /></Link>
@@ -106,7 +109,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <BookOpen />
               </Button>
               <DropdownMenu>
-                <DropdownMenuTrigger aria-label={`تغییر نقش، ${store.currentUser.name}`} className="profile-switch">
+                <DropdownMenuTrigger aria-label={`حساب کاربری و تغییر نقش، ${store.currentUser.name}`} className="profile-switch">
                   <Avatar userId={store.currentUser.id} />
                   <span className="hidden text-right sm:block">
                     <span className="block text-xs font-semibold leading-4">
@@ -126,6 +129,11 @@ export function Shell({ children }: { children: ReactNode }) {
                       {store.currentUser.name} · {store.currentUser.title}
                     </p>
                   </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem render={<Link href="/profile" />}>
+                    <UserRound />
+                    پروفایل من
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   {tenantGroups.map((group) => (
                     <DropdownMenuGroup key={group.id}>
@@ -175,6 +183,13 @@ export function Shell({ children }: { children: ReactNode }) {
           </SheetHeader>
           <ol className="grid gap-4 px-4 pb-6 text-sm leading-7">
             <li>
+              <b>تصمیم درباره خرید دان.</b> پیش‌فاکتور ۱۸۰ تن دان و نظر مالی و بازرگانی را ببینید. خرید را تأیید کنید یا برای اصلاح مبلغ به کامران برگردانید.
+              <Link className="quiet-link mt-2" href="/demo/ceo" onClick={() => setGuideOpen(false)}>شروع دموی مدیرعامل</Link>
+            </li>
+            <li>
+              <b>ساخت فرم با نقش کامران.</b> در «فرم‌های من» کنار فرم تعمیر سالن «ساخت فرم مشابه» را بزنید. «نام دستگاه» را اضافه کنید و در بازبینی مسیر تأیید را با دو مبلغ مقایسه کنید. پس از انتشار، با نقش سارا درخواست را تکمیل و بازبینی کنید.
+            </li>
+            <li>
               <b>مرخصی.</b> رضا درخواست سه روزه سارا را تأیید یا برای اصلاح برمی‌گرداند. بعد از تأیید، نامه روی میز کامران می‌نشیند.
             </li>
             <li>
@@ -192,9 +207,6 @@ export function Shell({ children }: { children: ReactNode }) {
             <li>
               <b>ابلاغ ستاد.</b> کامران، بهرام و جواد باید رویت کنند. مدیرعامل آن را در ارسالی‌ها می‌بیند و صف روزانه مزارع جدا می‌ماند.
             </li>
-            <li>
-              <b>فرم‌ساز.</b> با کامران وارد فرم تعمیر سالن شوید. متغیر را در متن بگذارید و مبلغ پیش‌نمایش را از ۱۴۵ به ۸۶۰ میلیون ببرید تا مسیر از مجتمع به ستاد و مدیرعامل عوض شود. سارا همان فرم را پر می‌کند. روی میز جواد فرم کشتارگاه است.
-            </li>
           </ol>
         </SheetContent>
       </Sheet>
@@ -204,7 +216,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <DialogHeader>
             <DialogTitle>داده‌های نمونه از نو چیده شوند؟</DialogTitle>
             <DialogDescription>
-              تأییدها و درخواست‌هایی که در این مرورگر ثبت شده پاک می‌شود و میز رضا دوباره نمایش داده می‌شود.
+              {store.ceoDemo ? "داده‌ها و گزارش فعالیت‌های این دمو از ابتدا روی میز مدیرعامل باز می‌شوند." : "درخواست‌ها، تغییرات فرم و گزارش فعالیت‌های این فضای نمونه بازنشانی می‌شوند و میز رضا دوباره نمایش داده می‌شود."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -223,16 +235,16 @@ export function Shell({ children }: { children: ReactNode }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   )
 }
 
 function DeskLinks({ main }: { main: RefObject<HTMLElement | null> }) {
   const pathname = usePathname()
-  const { cartableTab, setCartableTab } = useStore()
+  const { cartableTab, setCartableTab, currentUser } = useStore()
   useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [main, pathname])
 
-  return nav.map((item) => {
+  return nav.filter((item) => item.href !== "/activity" || managesCompany(currentUser)).map((item) => {
     const Icon = item.icon
     return (
       <Link key={item.label} href={item.href} className="rail-link" aria-label={item.label}

@@ -10,7 +10,7 @@ import { useState } from "react"
 import { LetterTable } from "@/components/letter-table"
 import { PriorityChip } from "@/components/chips"
 import { Avatar } from "@/components/person"
-import { formatJalali, monthName, TODAY, toFa, weekdayIndex } from "@/lib/dates"
+import { formatJalali, formatToman, monthName, TODAY, toFa, weekdayIndex } from "@/lib/dates"
 import { actorName, companies } from "@/lib/org"
 import { activeStep, hasReachedDesk, isActionable, isOverdue, matchesQuery, onDesk, progressOf, sortByUrgency, waitingAhead } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
@@ -23,7 +23,7 @@ const weekdays = ["ش", "ی", "د", "س", "چ", "پ", "ج"]
 const weekdayNames = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"]
 
 export function DashboardView() {
-  const { currentUser: user, letters, search, range, setRange, setCartableTab } = useStore()
+  const { currentUser: user, letters, search, range, setRange, setCartableTab, ceoDemo, exitCeoDemo } = useStore()
   const personal = letters.filter((letter) => hasReachedDesk(letter, user.id))
   const visible = sortByUrgency(personal.filter((letter) => matchesQuery(letter, search) && onDesk(letter, user.id, range)))
   const pending = visible.filter((letter) => isActionable(letter, user.id))
@@ -33,6 +33,7 @@ export function DashboardView() {
   const ordered = [...pending, ...rest, ...archived]
   const upcoming = waitingAhead(letters, user.id).find((letter) => matchesQuery(letter, search))
   const focus = pending[0] ?? moving[0]
+  const decision = user.id === "amirhossein" ? pending.find((letter) => letter.kind === "feed" && letter.amount != null) : undefined
   const queue = personal.filter((letter) => letter.status === "in_progress" && matchesQuery(letter, search))
 
   return (
@@ -40,16 +41,31 @@ export function DashboardView() {
       <header className="page-heading">
         <div>
           <p className="desk-date"><CalendarDays size={14} />{weekdayNames[weekdayIndex(TODAY)]}، {formatJalali(TODAY)}</p>
-          <h1>خوش آمدی، {user.name.split(" ")[0]}</h1>
+          <h1>میز کار</h1>
           <p className="heading-note">{companies[user.companyId].full}<span className="mx-2">/</span>{user.title}</p>
         </div>
         <div className="heading-actions">
+          {ceoDemo ? <button className="quiet-link" onClick={exitCeoDemo}>خروج از دموی مدیرعامل</button> :
+            <Link className="quiet-link" href="/demo/ceo">دموی مدیرعامل<ArrowLeft size={14} /></Link>}
           <div className="range-switch" role="group" aria-label="بازه نمایش">
             {ranges.map((item) => <button key={item.id} aria-pressed={range === item.id} onClick={() => setRange(item.id)}>{item.label}</button>)}
           </div>
           <Link className="primary-action" href="/letters/new"><Plus size={17} />ثبت درخواست</Link>
         </div>
       </header>
+
+      {decision && <section className="decision-brief" aria-labelledby="decision-title">
+        <div>
+          <p><Clock3 size={15} />منتظر تصمیم شما</p>
+          <h2 id="decision-title">{decision.title}</h2>
+          <div className="decision-facts">
+            <strong>{formatToman(decision.amount!)}</strong>
+            <span>مهلت {formatJalali(decision.deadline, false)}</span>
+            {isOverdue(decision) && <strong className="deadline-warning">{decision.deadline.m === TODAY.m && decision.deadline.y === TODAY.y ? `${toFa(TODAY.d - decision.deadline.d)} روز ` : ""}گذشته از مهلت</strong>}
+          </div>
+        </div>
+        <Link className="primary-action" href={`/letters/${decision.id}`}>بررسی و تصمیم<ArrowLeft size={16} /></Link>
+      </section>}
 
       <div className="dashboard-columns">
         <div className="dashboard-work">
@@ -84,7 +100,7 @@ export function DashboardView() {
         </div>
         <aside className="dashboard-side">
           <DeadlineCalendar key={user.id} letters={queue} />
-          {focus && <FocusLetter letter={focus} pending={isActionable(focus, user.id)} />}
+          {focus && focus !== decision && <FocusLetter letter={focus} pending={isActionable(focus, user.id)} />}
         </aside>
       </div>
     </div>

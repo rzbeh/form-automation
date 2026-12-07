@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { StoreProvider } from "@/lib/store"
 import "./globals.css"
 import "./workspace.css"
+import "./requests.css"
 
 export const metadata: Metadata = {
   title: "نامی طیور · کارتابل",

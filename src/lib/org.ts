@@ -45,6 +45,14 @@ export const companies: Record<CompanyId, Company> = {
 
 export const companyOrder: CompanyId[] = ["farm", "feed", "slaughter", "holding"]
 
+export const companyManager: Record<CompanyId, string> = {
+  farm: "kamran", feed: "bahram", slaughter: "javad", holding: "amirhossein",
+}
+
+export function managesCompany(user: User) {
+  return companyManager[user.companyId] === user.id
+}
+
 export const users: User[] = [
   { id: "sara", name: "سارا کیانی", title: "کارگر سالن ۲", companyId: "farm", bg: "#f6e7ec", fg: "#7a3148" },
   { id: "reza", name: "رضا مرادی", title: "سرپرست سالن ۲", companyId: "farm", bg: "#e7eef8", fg: "#1d4e86" },

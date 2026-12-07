@@ -1,17 +1,21 @@
 import { day } from "./dates"
-import type { Letter, Step } from "./types"
-import { makeStep } from "./workflow"
+import type { Attachment, Letter, Step } from "./types"
+import { act, makeStep } from "./workflow"
+
+const estimate: Attachment = { document: "feed-estimate", name: "پیش‌فاکتور خرید دان", meta: "برآورد اولیه · ۸۶۰ میلیون تومان" }
+const holdingReferral = "مبلغ از سقف شرکت گذشته و نامه هم‌زمان به مالی و بازرگانی ستاد رفته است."
 
 function decided(
   step: Step,
   userId: string,
   note: string,
-  at = day(9)
+  at = day(9),
+  time?: string
 ): Step {
   return {
     ...step,
     status: "done",
-    decisions: [{ userId, action: "approve", note, at }],
+    decisions: [{ userId, action: "approve", note, at, time }],
   }
 }
 
@@ -112,7 +116,8 @@ export function initialLetters(): Letter[] {
       decided(
         makeStep("nutrition", "بررسی جیره", "sequential", ["elham"]),
         "elham",
-        "جیره با فرمول جاری کارخانه خوراک منطبق است. جایگزین داخلی دیگری موجود نیست."
+        "جیره با فرمول جاری کارخانه خوراک منطبق است. جایگزین داخلی دیگری موجود نیست.",
+        day(9), "09:10"
       ),
       makeStep("holding", "تأیید مالی و بازرگانی ستاد", "parallel", ["homayoun", "shahram"], "active"),
       makeStep("ceo", "تأیید مدیرعامل هلدینگ", "sequential", ["amirhossein"]),
@@ -122,6 +127,8 @@ export function initialLetters(): Letter[] {
     thread: [
       {
         id: "th-large-1",
+        action: "approve",
+        time: "09:10",
         userId: "elham",
         text: "جیره با فرمول جاری کارخانه خوراک منطبق است. جایگزین داخلی دیگری موجود نیست.",
         at: day(9),
@@ -130,12 +137,13 @@ export function initialLetters(): Letter[] {
       {
         id: "th-large-2",
         userId: "system",
-        text: "مبلغ از سقف شرکت گذشته و نامه هم‌زمان به مالی و بازرگانی ستاد رفته است. مهلت ۱۲ آذر گذشته و نامه عقب افتاده است.",
+        text: holdingReferral,
+        time: "09:10",
         at: day(9),
         tone: "system",
       },
     ],
-    attachments: [{ name: "برآورد خرید دان.xlsx", meta: "نمونه" }],
+    attachments: [estimate],
   }
 
   const vaccine: Letter = {
@@ -285,4 +293,33 @@ export function initialLetters(): Letter[] {
   }
 
   return [leave, feedSmall, feedLarge, vaccine, incoming, directive, archived]
+}
+
+export function initialCeoLetters(): Letter[] {
+  return initialLetters().map((letter) => {
+    if (letter.id !== "feed-large") return letter
+    const finance = act(letter, "homayoun", "approve", "بودجه خرید بر اساس پیش‌فاکتور تأمین شده است.", day(10), "10:15")
+    if (!finance.ok) throw new Error(finance.error)
+    const commercial = act(finance.letter, "shahram", "approve", "نرخ هر تن و هزینه حمل با برآورد کارخانه مطابقت دارد.", day(11), "11:20")
+    if (!commercial.ok) throw new Error(commercial.error)
+    return commercial.letter
+  })
+}
+
+export function refreshSampleEvidence(letter: Letter): Letter {
+  if (letter.id !== "feed-large") return letter
+  const original = letter.thread.find((item) => item.id === "th-large-1")
+  return {
+    ...letter,
+    attachments: letter.attachments.map((item) => item.name === "برآورد خرید دان.xlsx" ? estimate : item),
+    thread: letter.thread.map((item) => {
+      if (item.id === "th-large-2") return { ...item, text: holdingReferral, time: "09:10" }
+      if (item.id === "th-large-1") return { ...item, action: "approve", time: "09:10" }
+      return item
+    }),
+    steps: letter.steps.map((step) => step.id !== "nutrition" ? step : {
+      ...step, decisions: step.decisions.map((d) =>
+        original && d.userId === original.userId && d.note === original.text && d.at.d === 9 && !d.time ? { ...d, time: "09:10" } : d),
+    }),
+  }
 }

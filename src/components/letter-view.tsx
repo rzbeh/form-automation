@@ -1,26 +1,43 @@
 "use client"
 
-import { ArrowRight, Check, FileText, History, Paperclip, Route } from "lucide-react"
+import { ArrowRight, Check, History, Route } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 import { KindChip, PriorityChip, StatusChip } from "@/components/chips"
 import { LetterIdentity } from "@/components/letter-identity"
+import { LetterDocument } from "@/components/letter-document"
+import { RequestReview } from "@/components/request-review"
+import { RequestEditor } from "@/components/new-letter-view"
 import { Avatar } from "@/components/person"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
-import { formatJalali, formatToman, toFa } from "@/lib/dates"
-import { actorName, companies } from "@/lib/org"
+import { formatJalali, toFa } from "@/lib/dates"
+import { revisionForm } from "@/lib/employee-forms"
+import { canSeeActivity } from "@/lib/activity"
+import { actorName, userById } from "@/lib/org"
 import { activeStep, isActionable, isInvolved } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
 import type { DecisionAction, Letter, Step } from "@/lib/types"
 
+const decisionLabel: Record<DecisionAction, string> = {
+  approve: "تأیید شد", reject: "رد شد", return: "برگشت برای اصلاح",
+  acknowledge: "رؤیت شد", note: "هامش", resubmit: "ارسال مجدد",
+}
+
 export function LetterView({ id }: { id: string }) {
+  const { currentUser } = useStore()
+  return <LetterDetails key={`${id}/${currentUser.id}`} id={id} />
+}
+
+function LetterDetails({ id }: { id: string }) {
   const store = useStore()
   const letter = store.letters.find((item) => item.id === id)
   const [note, setNote] = useState("")
   const [bodyDraft, setBodyDraft] = useState<string | null>(null)
   const [error, setError] = useState("")
+  const [reviewBody, setReviewBody] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
 
   if (!letter) {
     return (
@@ -38,6 +55,8 @@ export function LetterView({ id }: { id: string }) {
   const acting = isActionable(letter, user.id)
   const step = activeStep(letter)
   const returnedToMe = letter.status === "returned" && letter.requesterId === user.id
+  const revision = returnedToMe ? revisionForm(letter, user, store.forms) : null
+  const reason = returnedToMe ? letter.steps.flatMap((item) => item.decisions).find((item) => item.action === "return") : undefined
   const canNote = isInvolved(letter, user.id) && letter.status === "in_progress" && !acting
 
   function finish(result: { error: string } | { message: string }) {
@@ -53,6 +72,27 @@ export function LetterView({ id }: { id: string }) {
 
   function run(action: Exclude<DecisionAction, "resubmit">) {
     finish(store.act(letter!.id, action, note))
+  }
+
+  if (returnedToMe && editing && revision) {
+    return <RequestEditor form={revision.form} initialValues={revision.values} revision={letter} onCancel={() => setEditing(false)} />
+  }
+  if (returnedToMe && reviewBody !== null) {
+    return (
+      <RequestReview
+        letter={{ ...letter, body: reviewBody }}
+        originalCode={letter.code}
+        attachments={letter.attachments}
+        onEdit={() => setReviewBody(null)}
+        onSend={() => {
+          const result = store.resubmit(letter.id, reviewBody)
+          if ("error" in result) return result.error
+          setReviewBody(null)
+          setBodyDraft(null)
+          finish(result)
+        }}
+      />
+    )
   }
 
   return (
@@ -81,30 +121,14 @@ export function LetterView({ id }: { id: string }) {
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <article className="surface letter-paper">
-          <header className="paper-head"><div><span className="heading-icon"><FileText /></span><strong>{companies[letter.companyId].full}</strong></div><bdi>{letter.code}</bdi></header>
-          <dl className="mb-5 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
-            <Meta label="ثبت‌کننده" value={actorName(letter.requesterId)} />
-            <Meta label="تاریخ ثبت" value={formatJalali(letter.createdAt)} />
-            <Meta label="مهلت" value={formatJalali(letter.deadline)} />
-            {letter.quantity ? <Meta label="مقدار" value={toFa(letter.quantity)} /> : null}
-            {typeof letter.amount === "number" ? <Meta label="مبلغ" value={formatToman(letter.amount)} /> : null}
-          </dl>
-          <p className="letter-body">{toFa(letter.body)}</p>
-          {letter.attachments.length > 0 ? (
-            <ul className="mt-6 grid gap-2">
-              {letter.attachments.map((file) => (
-                <li key={file.name} className="flex items-center justify-between rounded-xl bg-[#f6f6f7] px-3 py-2 text-xs">
-                  <span className="inline-flex items-center gap-2"><Paperclip size={14}/>{file.name}</span>
-                  <span className="text-muted-foreground">{toFa(file.meta)} · بدون فایل</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <h2 className="mt-7 flex items-center gap-2 border-t pt-5 text-base font-bold"><History size={17} />سابقه نامه</h2>
+        <LetterDocument letter={letter} code={letter.code} attachments={letter.attachments}>
+          <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t pt-5">
+            <h2 className="flex items-center gap-2 text-base font-bold"><History size={17} />سابقه نامه</h2>
+            {canSeeActivity(user, letter.companyId) && <Link className="quiet-link" href={{ pathname: "/activity", query: { subject: "letter", id: letter.id } }}>پیگیری در گزارش فعالیت‌ها</Link>}
+          </div>
           <ol className="mt-3 grid gap-3">
-            {letter.thread.map((item) => (
-              <li key={item.id} className="flex gap-3">
+            {letter.thread.map((item, index) => (
+              <li key={`${item.id}-${index}`} className="flex gap-3">
                 {item.userId === "system" ? (
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-black text-[10px] font-semibold text-white">
                     ن
@@ -115,19 +139,24 @@ export function LetterView({ id }: { id: string }) {
                 <div>
                   <p className="text-xs">
                     <span className="font-medium">{actorName(item.userId)}</span>
+                    {item.action && <span className="ms-2">{decisionLabel[item.action]}</span>}
                     <span className="mx-1.5 text-muted-foreground">{formatJalali(item.at, false)}</span>
+                    {item.time && <bdi className="text-muted-foreground">{toFa(item.time)}</bdi>}
                   </p>
                   <p className="mt-1 text-sm leading-7 text-foreground/90">{toFa(item.text)}</p>
                 </div>
               </li>
             ))}
           </ol>
-        </article>
+        </LetterDocument>
 
         <aside className="grid gap-4 lg:sticky lg:top-4">
           {returnedToMe ? (
             <section id="letter-action" className="surface action-panel">
               <h2 className="text-sm font-semibold">اصلاح و ارسال دوباره</h2>
+              {reason && <p className="my-2 text-sm leading-7">دلیل برگشت از طرف {actorName(reason.userId)}<br/>{toFa(reason.note)}</p>}
+              {revision ? <Button className="mt-3 h-10 w-full rounded-xl" onClick={() => setEditing(true)}>اصلاح اطلاعات درخواست</Button> :
+                letter.amount != null ? <p className="text-sm leading-7">قالب اصلی این درخواست قدیمی در دسترس نیست. برای ثبت برآورد جدید، فرم مربوط را از مدیر شرکت بخواهید.</p> : <>
               <Textarea
                 aria-label="متن اصلاح‌شده نامه"
                 value={bodyDraft ?? letter.body}
@@ -137,10 +166,19 @@ export function LetterView({ id }: { id: string }) {
               {error ? <p className="mt-2 text-xs text-[#b42318]">{error}</p> : null}
               <Button
                 className="mt-3 h-10 w-full rounded-xl"
-                onClick={() => finish(store.resubmit(letter.id, bodyDraft ?? letter.body))}
+                onClick={() => {
+                  const edited = (bodyDraft ?? letter.body).trim()
+                  if (edited.length < 8) {
+                    setError("متن اصلاح‌شده کوتاه است.")
+                    return
+                  }
+                  setError("")
+                  setReviewBody(edited)
+                }}
               >
-                ارسال دوباره
+                بازبینی درخواست اصلاح‌شده
               </Button>
+              </>}
             </section>
           ) : null}
 
@@ -219,15 +257,6 @@ export function LetterView({ id }: { id: string }) {
   )
 }
 
-function Meta({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-[#f4f5ef] px-3 py-2.5">
-      <dt className="text-[10px] text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-xs font-medium">{value}</dd>
-    </div>
-  )
-}
-
 function StepRow({ step, last, letter }: { step: Step; last: boolean; letter: Letter }) {
   const rejected = step.decisions.some((decision) => decision.action === "reject" || decision.action === "return")
   const label =
@@ -251,8 +280,24 @@ function StepRow({ step, last, letter }: { step: Step; last: boolean; letter: Le
       <div>
         <p className="text-sm font-medium">{step.title}</p>
         <p className="mt-0.5 text-[11px] text-muted-foreground">
-          {step.assigneeIds.map((id) => actorName(id)).join(" و ")} · {label}
+          {label}
         </p>
+        <ul className="signer-list">
+          {step.assigneeIds.map((id) => {
+            const decision = step.decisions.find((item) => item.userId === id && item.action !== "note")
+            const status = decision ? decisionLabel[decision.action] : step.mode === "cc" ? "گیرنده رونوشت" :
+              step.status === "active" ? (step.mode === "acknowledge" ? "منتظر رؤیت" : "منتظر تأیید") :
+              (letter.status === "rejected" || letter.status === "returned") ? "متوقف" : "در انتظار نوبت"
+            return <li key={id}>
+              <div><strong>{actorName(id)}</strong><span data-status={decision?.action ?? step.status}>{status}</span></div>
+              {step.assigneeIds.length > 1 && <small>{userById(id)?.title}</small>}
+              {decision && <>
+                <small>{formatJalali(decision.at, false)} {decision.time && <bdi>{toFa(decision.time)}</bdi>}</small>
+                {decision.note && decision.note !== status + "." && <p>{toFa(decision.note)}</p>}
+              </>}
+            </li>
+          })}
+        </ul>
         {letter.status === "returned" && rejected ? (
           <p className="mt-1 text-[11px] text-[#8a6410]">برگشت خورده و منتظر اصلاح است.</p>
         ) : null}

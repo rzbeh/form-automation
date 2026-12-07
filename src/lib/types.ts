@@ -25,6 +25,7 @@ export type Decision = {
   action: DecisionAction
   note: string
   at: Jalali
+  time?: string
 }
 
 export type Step = {
@@ -42,9 +43,11 @@ export type ThreadItem = {
   text: string
   at: Jalali
   tone: "note" | "system"
+  time?: string
+  action?: DecisionAction
 }
 
-export type Attachment = { name: string; meta: string }
+export type Attachment = { name: string; meta: string; document?: "feed-estimate" }
 
 export type Letter = {
   id: string
@@ -66,7 +69,12 @@ export type Letter = {
   attachments: Attachment[]
   counterpart?: string
   formTitle?: string
+  requestValues?: Record<string, string>
+  templateSnapshot?: FormTemplate
+  additionalFields?: { label: string; value: string }[]
 }
+
+export type PreparedLetter = Omit<Letter, "id" | "code" | "status" | "thread" | "attachments">
 
 export type FieldType = "text" | "textarea" | "number" | "amount" | "date" | "select"
 
@@ -99,14 +107,12 @@ export type FormTemplate = {
   fields: FormField[]
   body: string
   route: RouteRule[]
+  policy?: "expense" | "internal"
+  starter?: "repair" | "purchase" | "leave" | "general"
   ownerId: string
 }
 
 export type CreatableKind = "leave" | "feed" | "vaccine"
-
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
-
-export type DraftInput = DistributiveOmit<Draft, "requesterId">
 
 export type Draft =
   | {

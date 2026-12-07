@@ -1,16 +1,9 @@
 import { day, formatJalali, formatToman, fromFaDigits, parseAmount, toFa, type Jalali } from "./dates"
-import { companies, COMPANY_CEILING, GROUP_CEILING, userById, type User } from "./org"
-import type { CompanyId, FormField, FormTemplate, RouteRule, Step } from "./types"
-import { createCustomLetter, makeStep, type Result } from "./workflow"
+import { companies, companyManager, COMPANY_CEILING, GROUP_CEILING, userById, type User } from "./org"
+import type { CompanyId, FormField, FormTemplate, Letter, PreparedLetter, RouteRule, Step } from "./types"
+import { makeStep, registerLetter, type Result } from "./workflow"
 
 export const SYSTEM_VARIABLES = ["نام", "سمت", "شرکت", "امروز"] as const
-
-const MANAGER: Record<CompanyId, string> = {
-  farm: "kamran",
-  feed: "bahram",
-  slaughter: "javad",
-  holding: "amirhossein",
-}
 
 const VAR_NAME = /^[\u0600-\u06FFa-zA-Z][\u0600-\u06FFa-zA-Z0-9]*$/
 
@@ -41,8 +34,27 @@ export function renderTemplate(body: string, vars: Record<string, string>): stri
   })
 }
 
+export const policyNames = { expense: "تأیید هزینه‌های شرکت", internal: "تأیید داخلی شرکت" }
+
+export function rulesForForm(form: FormTemplate): RouteRule[] {
+  if (!form.policy) return form.route
+  const rules: RouteRule[] = []
+  if (form.companyId === "farm" || form.companyId === "all") {
+    rules.push({ id: "supervisor", title: "تأیید سرپرست سالن", kind: "supervisor", when: "always" })
+  }
+  const managerTitle = { farm: "تأیید مدیر مجتمع", slaughter: "تأیید مدیر کشتارگاه", feed: "تأیید مدیر کارخانه خوراک", holding: "تأیید مدیر شرکت", all: "تأیید مدیر شرکت" }
+  rules.push({ id: "manager", title: managerTitle[form.companyId], kind: "company-manager", when: "always" })
+  if (form.policy === "expense") {
+    rules.push(
+      { id: "holding", title: "تأیید مالی و بازرگانی ستاد", kind: "holding-pair", when: "above-company" },
+      { id: "ceo", title: "تأیید مدیرعامل هلدینگ", kind: "ceo", when: "above-group" },
+    )
+  }
+  return rules
+}
+
 export function routeSummary(form: FormTemplate): string {
-  return form.route
+  return rulesForForm(form)
     .map((rule) => {
       if (rule.when === "above-company") return `${rule.title} (بالای سقف شرکت)`
       if (rule.when === "above-group") return `${rule.title} (بالای سقف گروه)`
@@ -59,7 +71,7 @@ function letterCompany(form: FormTemplate, requesterId: string): CompanyId {
 export function stepsForForm(form: FormTemplate, requesterId: string, amount: number | null): Step[] {
   const companyId = letterCompany(form, requesterId)
   const steps: Step[] = []
-  for (const rule of form.route) {
+  for (const rule of rulesForForm(form)) {
     if (rule.when === "above-company" && !(amount != null && amount > COMPANY_CEILING)) continue
     if (rule.when === "above-group" && !(amount != null && amount > GROUP_CEILING)) continue
     const resolved = resolveRule(rule, companyId, requesterId)
@@ -68,7 +80,7 @@ export function stepsForForm(form: FormTemplate, requesterId: string, amount: nu
     steps.push(makeStep(stepId, rule.title, resolved.mode, resolved.ids))
   }
   if (steps.length === 0) {
-    const manager = MANAGER[companyId]
+    const manager = companyManager[companyId]
     const who = manager === requesterId ? "mina" : manager
     steps.push(makeStep("file", "ثبت در دبیرخانه", "sequential", [who]))
   }
@@ -85,7 +97,7 @@ function resolveRule(
   if (rule.kind === "supervisor") {
     if (companyId === "farm" && requesterId !== "reza" && requesterId !== "kamran") ids = ["reza"]
   } else if (rule.kind === "company-manager") {
-    const manager = MANAGER[companyId]
+    const manager = companyManager[companyId]
     if (manager !== requesterId) ids = [manager]
   } else if (rule.kind === "holding-pair") {
     ids = ["homayoun", "shahram"].filter((id) => id !== requesterId)
@@ -116,7 +128,10 @@ export function validateForm(form: FormTemplate): string | null {
     }
   }
   if (form.body.trim().length < 8) return "متن نامه را بنویسید."
-  if (form.route.length === 0) return "حداقل یک ایستگاه برای مسیر بگذارید."
+  if (form.policy === "expense" && !form.fields.some((field) => field.type === "amount" && field.required)) {
+    return "برای روال هزینه‌ها، یک پرسش الزامی برای مبلغ لازم است."
+  }
+  if (rulesForForm(form).length === 0) return "حداقل یک ایستگاه برای مسیر بگذارید."
   const unknown = tokensIn(form.body).filter(
     (token) => !names.has(token) && !(SYSTEM_VARIABLES as readonly string[]).includes(token)
   )
@@ -124,34 +139,12 @@ export function validateForm(form: FormTemplate): string | null {
   return null
 }
 
-export function blankForm(user: User): FormTemplate {
-  const stamp = Date.now().toString(36)
-  return {
-    id: `form-${stamp}`,
-    title: "درخواست تازه",
-    companyId: user.companyId,
-    summary: "فرم این شرکت. متغیرها را در متن بگذارید و سقف مسیر را مشخص کنید.",
-    fields: [
-      { id: `f-${stamp}-1`, label: "شرح", variable: "شرح", type: "textarea", required: true, options: [] },
-      { id: `f-${stamp}-2`, label: "مبلغ", variable: "مبلغ", type: "amount", required: false, options: [] },
-    ],
-    body: "با سلام\n{{نام}}، {{سمت}} در {{شرکت}}:\n{{شرح}}\nبرآورد: {{مبلغ}}",
-    route: [
-      { id: `r-${stamp}-1`, title: "تأیید مدیر شرکت", kind: "company-manager", when: "always" },
-      { id: `r-${stamp}-2`, title: "تأیید مالی و بازرگانی ستاد", kind: "holding-pair", when: "above-company" },
-      { id: `r-${stamp}-3`, title: "تأیید مدیرعامل هلدینگ", kind: "ceo", when: "above-group" },
-    ],
-    ownerId: user.id,
-  }
-}
-
-export function fileTemplate(
-  existing: Parameters<typeof createCustomLetter>[0],
+export function prepareTemplate(
   form: FormTemplate,
   requesterId: string,
   raw: Record<string, string>,
   today: Jalali
-): Result {
+): Result<PreparedLetter> {
   const user = userById(requesterId)
   if (!user) return { ok: false, error: "کاربر پیدا نشد." }
   if (!canFileForm(form, user)) return { ok: false, error: "این فرم برای شرکت شما باز نیست." }
@@ -170,11 +163,11 @@ export function fileTemplate(
   for (const field of form.fields) {
     const entered = (raw[field.variable] ?? "").trim()
     if (field.required && entered.length < 1) return { ok: false, error: `«${field.label}» را پر کنید.` }
+    if (!entered) {
+      values[field.variable] = "—"
+      continue
+    }
     if (field.type === "amount") {
-      if (!entered && !field.required) {
-        values[field.variable] = "—"
-        continue
-      }
       const parsed = parseAmount(entered)
       if (parsed == null) return { ok: false, error: `مبلغ «${field.label}» را با عدد بنویسید.` }
       amount = parsed
@@ -190,15 +183,34 @@ export function fileTemplate(
       values[field.variable] = `${toFa(dayNumber)} آذر`
       continue
     }
-    if (field.type === "number" && entered && parseAmount(entered) == null) {
+    if (field.type === "number" && parseAmount(entered, true) == null) {
       return { ok: false, error: `«${field.label}» را با عدد بنویسید.` }
     }
-    values[field.variable] = entered || "—"
+    if (field.type === "select" && !field.options.includes(entered)) {
+      return { ok: false, error: `یکی از گزینه‌های «${field.label}» را انتخاب کنید.` }
+    }
+    values[field.variable] = entered
   }
 
   const textField = form.fields.find((field) => field.type === "text" || field.type === "textarea")
-  const extra = textField ? (raw[textField.variable] ?? "").trim() : ""
-  const title = extra ? `${form.title}، ${extra.slice(0, 42)}` : form.title
+  let subject = textField ? raw[textField.variable]?.trim() : ""
+  if (form.starter === "repair") {
+    if (textField?.variable === "سالن" && subject) subject = `سالن ${subject}`
+    if (form.fields.some((f) => f.variable === "دستگاه") && raw["دستگاه"]?.trim()) subject = raw["دستگاه"].trim()
+  }
+  if (form.starter === "leave") {
+    const start = form.fields.find((f) => f.id === "شروع" && f.type === "date")
+    const end = form.fields.find((f) => f.id === "پایان" && f.type === "date")
+    subject = ""
+    if (start && end && raw[start.variable] && raw[end.variable]) {
+      if (Number(fromFaDigits(raw[end.variable])) < Number(fromFaDigits(raw[start.variable]))) {
+        return { ok: false, error: "تاریخ پایان مرخصی باید برابر یا بعد از تاریخ شروع باشد." }
+      }
+      subject = `${values[start.variable]} تا ${values[end.variable]}`
+    }
+  }
+
+  const title = subject ? `${form.title}، ${subject.slice(0, 42)}` : form.title
   const priority =
     amount != null && amount > GROUP_CEILING
       ? "immediate"
@@ -207,22 +219,35 @@ export function fileTemplate(
         : "normal"
   const companyId = letterCompany(form, requesterId)
 
-  return createCustomLetter(
-    existing,
-    {
+  const body = renderTemplate(form.body, values)
+  if (body.trim().length < 8) return { ok: false, error: "متن نامه کوتاه است." }
+  return {
+    ok: true,
+    message: "درخواست شما ارسال شد.",
+    letter: {
+      kind: "custom",
       requesterId,
       companyId,
       title,
       summary: form.summary,
-      body: renderTemplate(form.body, values),
+      body,
+      createdAt: today,
+      additionalFields: unusedFields(form).map((field) => ({ label: field.label, value: values[field.variable]! })),
       formTitle: form.title,
+      requestValues: { ...raw },
+      templateSnapshot: structuredClone(form),
       amount: amount ?? undefined,
       priority,
       deadline,
       steps: stepsForForm(form, requesterId, amount),
     },
-    today
-  )
+  }
+}
+
+export function fileTemplate(existing: Letter[], form: FormTemplate, requesterId: string, raw: Record<string, string>, today: Jalali): Result {
+  const result = prepareTemplate(form, requesterId, raw, today)
+  if (!result.ok) return result
+  return { ...result, letter: registerLetter(existing, result.letter) }
 }
 
 export function unusedFields(form: FormTemplate): FormField[] {
@@ -238,18 +263,15 @@ export function initialForms(): FormTemplate[] {
       companyId: "farm",
       summary: "خرابی تجهیزات سالن. تا سقف شرکت داخل مجتمع می‌ماند و بعد از آن به ستاد می‌رود.",
       ownerId: "kamran",
+      starter: "repair",
+      policy: "expense",
       fields: [
         { id: "repair-hall", label: "سالن", variable: "سالن", type: "text", required: true, options: [] },
         { id: "repair-note", label: "شرح خرابی", variable: "شرح", type: "textarea", required: true, options: [] },
         { id: "repair-amount", label: "برآورد هزینه", variable: "مبلغ", type: "amount", required: true, options: [] },
       ],
       body: "با سلام\n{{نام}}، {{سمت}} در {{شرکت}}، درخواست تعمیر سالن {{سالن}} را در تاریخ {{امروز}} ثبت می‌کند.\nشرح خرابی: {{شرح}}\nبرآورد هزینه: {{مبلغ}}",
-      route: [
-        { id: "repair-sup", title: "تأیید سرپرست سالن", kind: "supervisor", when: "always" },
-        { id: "repair-mgr", title: "تأیید مدیر مجتمع", kind: "company-manager", when: "always" },
-        { id: "repair-hold", title: "تأیید مالی و بازرگانی ستاد", kind: "holding-pair", when: "above-company" },
-        { id: "repair-ceo", title: "تأیید مدیرعامل هلدینگ", kind: "ceo", when: "above-group" },
-      ],
+      route: [],
     },
     {
       id: "petty",
@@ -257,17 +279,14 @@ export function initialForms(): FormTemplate[] {
       companyId: "slaughter",
       summary: "هزینه فوری خط کشتار. زیر سقف شرکت روی میز مدیر کشتارگاه می‌ماند.",
       ownerId: "javad",
+      policy: "expense",
       fields: [
         { id: "petty-note", label: "شرح هزینه", variable: "شرح", type: "textarea", required: true, options: [] },
         { id: "petty-amount", label: "مبلغ", variable: "مبلغ", type: "amount", required: true, options: [] },
         { id: "petty-day", label: "نیاز تا", variable: "روز", type: "date", required: true, options: [] },
       ],
       body: "با سلام\n{{نام}} از {{شرکت}} برای {{روز}} درخواست تنخواه دارد.\nشرح: {{شرح}}\nمبلغ: {{مبلغ}}",
-      route: [
-        { id: "petty-mgr", title: "تأیید مدیر کشتارگاه", kind: "company-manager", when: "always" },
-        { id: "petty-hold", title: "تأیید مالی و بازرگانی ستاد", kind: "holding-pair", when: "above-company" },
-        { id: "petty-ceo", title: "تأیید مدیرعامل هلدینگ", kind: "ceo", when: "above-group" },
-      ],
+      route: [],
     },
     {
       id: "mission",

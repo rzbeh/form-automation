@@ -27,11 +27,23 @@ export function toFa(value: number | string): string {
 }
 
 export function fromFaDigits(value: string): string {
-  return value.replace(/[۰-۹]/g, (digit) => String(DIGITS.indexOf(digit)))
+  return value.replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 15))
 }
 
 export function day(d: number, m = 9, y = 1405): Jalali {
   return { y, m, d }
+}
+
+export function tehranTime(now = new Date()) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tehran", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now)
+}
+
+export function tehranDate(now: Date): Jalali {
+  const parts = new Intl.DateTimeFormat("en-US-u-ca-persian-nu-latn", {
+    timeZone: "Asia/Tehran", year: "numeric", month: "numeric", day: "numeric",
+  }).formatToParts(now)
+  const part = (key: Intl.DateTimeFormatPartTypes) => Number(parts.find((item) => item.type === key)?.value)
+  return { y: part("year"), m: part("month"), d: part("day") }
 }
 
 export function compareJalali(a: Jalali, b: Jalali): number {
@@ -62,11 +74,12 @@ export function daysInclusive(start: Jalali, end: Jalali): number {
   return end.d - start.d + 1
 }
 
-export function parseAmount(input: string): number | null {
-  const latin = fromFaDigits(input).replace(/[^\d]/g, "")
-  if (!latin) return null
-  const value = Number(latin)
-  if (!Number.isFinite(value) || value <= 0) return null
+export function parseAmount(input: string, allowDecimal = false): number | null {
+  const latin = fromFaDigits(input.trim()).replaceAll("٬", ",").replaceAll("٫", ".")
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(latin)) return null
+  const value = Number(latin.replaceAll(",", ""))
+  if (!Number.isFinite(value) || value <= 0 || value > Number.MAX_SAFE_INTEGER) return null
+  if (!allowDecimal && !Number.isSafeInteger(value)) return null
   return value
 }
 

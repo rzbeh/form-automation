@@ -1,19 +1,18 @@
-import { daysInclusive, formatToman, toFa, type Jalali } from "./dates"
+import { daysInclusive, formatToman, tehranTime, toFa, type Jalali } from "./dates"
 import { actorName, COMPANY_CEILING, GROUP_CEILING } from "./org"
 import type {
-  CompanyId,
   CreatableKind,
   DecisionAction,
   Draft,
   Letter,
   LetterKind,
-  Priority,
+  PreparedLetter,
   Step,
   ThreadItem,
 } from "./types"
 
-export type Result =
-  | { ok: true; letter: Letter; message: string }
+export type Result<T = Letter> =
+  | { ok: true; letter: T; message: string }
   | { ok: false; error: string }
 
 let sequence = 100
@@ -37,9 +36,11 @@ function thread(
   userId: string,
   text: string,
   at: Jalali,
-  tone: ThreadItem["tone"] = "note"
+  tone: ThreadItem["tone"] = "note",
+  time = tehranTime(),
+  action?: DecisionAction
 ): ThreadItem {
-  return { id: nextId("th"), userId, text, at, tone }
+  return { id: `th-${Date.now()}-${nextId("event")}`, userId, text, at, tone, time, action }
 }
 
 export function canCreate(userId: string, kind: CreatableKind): boolean {
@@ -102,7 +103,7 @@ export function buildSteps(
   return steps
 }
 
-function activateNext(letter: Letter, today: Jalali): Letter {
+function activateNext(letter: Letter, today: Jalali, time = tehranTime()): Letter {
   const steps = letter.steps.map((step) => ({ ...step, decisions: [...step.decisions] }))
   const next = steps.find((step) => step.status === "waiting" && step.mode !== "cc")
   const threadItems = [...letter.thread]
@@ -116,7 +117,7 @@ function activateNext(letter: Letter, today: Jalali): Letter {
         "system",
         "مبلغ از سقف گروه گذشته و نامه به مدیرعامل هلدینگ رسیده است.",
         today,
-        "system"
+        "system", time
       )
     )
   }
@@ -126,7 +127,7 @@ function activateNext(letter: Letter, today: Jalali): Letter {
         "system",
         "مبلغ از سقف شرکت گذشته و نامه هم‌زمان به مالی و بازرگانی ستاد رفته است.",
         today,
-        "system"
+        "system", time
       )
     )
   }
@@ -166,18 +167,18 @@ export function outcomeMessage(before: Letter, after: Letter): string {
   return `نوبت ${names(pending.length ? pending : active.assigneeIds)} است.`
 }
 
-function withDecision(letter: Letter, stepIndex: number, userId: string, action: DecisionAction, note: string, today: Jalali): Letter {
+function withDecision(letter: Letter, stepIndex: number, userId: string, action: DecisionAction, note: string, today: Jalali, time: string): Letter {
   const steps = letter.steps.map((step, index) => {
     if (index !== stepIndex) return step
     return {
       ...step,
-      decisions: [...step.decisions, { userId, action, note, at: today }],
+      decisions: [...step.decisions, { userId, action, note, at: today, time }],
     }
   })
   return {
     ...letter,
     steps,
-    thread: [...letter.thread, thread(userId, note, today)],
+    thread: [...letter.thread, thread(userId, note, today, "note", time, action)],
   }
 }
 
@@ -186,7 +187,8 @@ export function act(
   userId: string,
   action: Exclude<DecisionAction, "resubmit">,
   note: string,
-  today: Jalali
+  today: Jalali,
+  time = tehranTime()
 ): Result {
   const trimmed = note.trim()
 
@@ -194,7 +196,7 @@ export function act(
     if (trimmed.length < 2) return { ok: false, error: "هامش را بنویسید." }
     const next = {
       ...letter,
-      thread: [...letter.thread, thread(userId, trimmed, today)],
+      thread: [...letter.thread, thread(userId, trimmed, today, "note", time, "note")],
     }
     return { ok: true, letter: next, message: "هامش در سابقه نامه ثبت شد." }
   }
@@ -216,7 +218,7 @@ export function act(
 
   if (action === "acknowledge") {
     if (step.mode !== "acknowledge") return { ok: false, error: "این ایستگاه رویت نمی‌خواهد." }
-    let next = withDecision(letter, stepIndex, userId, action, trimmed || "رویت شد.", today)
+    let next = withDecision(letter, stepIndex, userId, action, trimmed || "رویت شد.", today, time)
     const current = next.steps[stepIndex]
     if (!current) return { ok: false, error: "این نامه حالا روی میز شما نیست." }
     const everyone = current.assigneeIds.every((id) =>
@@ -229,7 +231,7 @@ export function act(
           index === stepIndex ? { ...item, status: "done" } : item
         ),
       }
-      next = activateNext(next, today)
+      next = activateNext(next, today, time)
     }
     return { ok: true, letter: next, message: outcomeMessage(letter, next) }
   }
@@ -248,7 +250,7 @@ export function act(
 
   if (action === "reject" || action === "return") {
     const status = action === "reject" ? "rejected" : "returned"
-    const next = withDecision(letter, stepIndex, userId, action, trimmed, today)
+    const next = withDecision(letter, stepIndex, userId, action, trimmed, today, time)
     const closed: Letter = {
       ...next,
       status,
@@ -261,7 +263,7 @@ export function act(
 
   if (action !== "approve") return { ok: false, error: "این اقدام برای نامه تعریف نشده است." }
 
-  let next = withDecision(letter, stepIndex, userId, "approve", trimmed || "تأیید شد.", today)
+  let next = withDecision(letter, stepIndex, userId, "approve", trimmed || "تأیید شد.", today, time)
   const current = next.steps[stepIndex]
   if (!current) return { ok: false, error: "این نامه حالا روی میز شما نیست." }
   const finished =
@@ -276,36 +278,47 @@ export function act(
         index === stepIndex ? { ...item, status: "done" } : item
       ),
     }
-    next = activateNext(next, today)
+    next = activateNext(next, today, time)
   }
   return { ok: true, letter: next, message: outcomeMessage(letter, next) }
 }
 
-export function resubmit(letter: Letter, userId: string, body: string, today: Jalali): Result {
-  const trimmed = body.trim()
+export function resubmit(letter: Letter, userId: string, revision: string | PreparedLetter, today: Jalali): Result {
   if (letter.status !== "returned" || letter.requesterId !== userId) {
     return { ok: false, error: "فقط ثبت‌کننده می‌تواند نامه برگشتی را دوباره بفرستد." }
   }
-  if (trimmed.length < 8) return { ok: false, error: "متن اصلاح‌شده کوتاه است." }
-  const steps = letter.steps.map((step) => ({
+  if (typeof revision === "string" && (letter.amount != null || letter.templateSnapshot)) {
+    return { ok: false, error: "اطلاعات را در فرم درخواست اصلاح کنید." }
+  }
+  if (typeof revision !== "string" && (revision.requesterId !== userId || revision.kind !== letter.kind || revision.companyId !== letter.companyId)) {
+    return { ok: false, error: "فرم با درخواست اولیه مطابقت ندارد." }
+  }
+  const updated = typeof revision === "string" ? { ...letter, body: revision.trim() } : { ...letter, ...revision }
+  if (updated.body.trim().length < 8) return { ok: false, error: "متن اصلاح‌شده کوتاه است." }
+  const changes = ["درخواست پس از اصلاح دوباره ارسال شد."]
+  if (letter.amount !== updated.amount) {
+    const money = (value?: number) => value == null ? "ثبت‌نشده" : formatToman(value)
+    changes.push(`مبلغ از ${money(letter.amount)} به ${money(updated.amount)} تغییر کرد.`)
+  }
+  const steps = updated.steps.map((step) => ({
     ...step,
     status: step.mode === "cc" ? ("done" as const) : ("waiting" as const),
     decisions: [],
   }))
   const reopened = activateNext(
     {
-      ...letter,
-      body: trimmed,
+      ...updated,
+      createdAt: letter.createdAt,
       status: "in_progress",
       steps,
-      thread: [...letter.thread, thread(userId, "نامه پس از اصلاح دوباره ارسال شد.", today)],
+      thread: [...letter.thread, thread(userId, changes.join(" "), today, "note", tehranTime(), "resubmit")],
     },
     today
   )
   return { ok: true, letter: reopened, message: outcomeMessage(letter, reopened) }
 }
 
-export function createLetter(existing: Letter[], draft: Draft, today: Jalali): Result {
+export function prepareLetter(draft: Draft, today: Jalali): Result<PreparedLetter> {
   if (!canCreate(draft.requesterId, draft.kind)) {
     return { ok: false, error: "این نوع درخواست از میز شما ثبت نمی‌شود." }
   }
@@ -326,7 +339,7 @@ export function createLetter(existing: Letter[], draft: Draft, today: Jalali): R
     ]
       .filter(Boolean)
       .join("\n")
-    const base = blankLetter(existing, {
+    const letter: PreparedLetter = {
       kind: "leave",
       title,
       summary: `${draft.leaveType} · ${countLabel}`,
@@ -336,8 +349,8 @@ export function createLetter(existing: Letter[], draft: Draft, today: Jalali): R
       priority: count > 3 ? "urgent" : "normal",
       deadline: draft.start,
       createdAt: today,
-    })
-    const letter = openRoute(buildSteps("leave", draft.requesterId), today, base)
+      steps: buildSteps("leave", draft.requesterId),
+    }
     return { ok: true, letter, message: "مرخصی ثبت شد و به ایستگاه اول رفت." }
   }
 
@@ -356,7 +369,7 @@ export function createLetter(existing: Letter[], draft: Draft, today: Jalali): R
           ? "مبلغ از سقف شرکت بالاتر است و هم‌زمان به مالی و بازرگانی ستاد می‌رود."
           : "مبلغ در سقف اختیار شرکت است.",
     ].join("\n")
-    const base = blankLetter(existing, {
+    const letter: PreparedLetter = {
       kind: "feed",
       title,
       summary: `${draft.tons} تن · ${formatToman(draft.amount)}`,
@@ -368,11 +381,12 @@ export function createLetter(existing: Letter[], draft: Draft, today: Jalali): R
       createdAt: today,
       amount: draft.amount,
       quantity: `${draft.tons} تن`,
-    })
-    const letter = openRoute(buildSteps("feed", draft.requesterId, draft.amount), today, base)
+      steps: buildSteps("feed", draft.requesterId, draft.amount),
+    }
     return { ok: true, letter, message: "درخواست دان ثبت شد." }
   }
 
+  if (!draft.vaccineName.trim()) return { ok: false, error: "نام واکسن یا دارو را بنویسید." }
   if (draft.doses <= 0 || draft.amount <= 0) {
     return { ok: false, error: "دز و مبلغ را وارد کنید." }
   }
@@ -384,7 +398,7 @@ export function createLetter(existing: Letter[], draft: Draft, today: Jalali): R
     draft.note.trim(),
     "تا تأیید دامپزشک و مالی، دستور خرید صادر نمی‌شود.",
   ].join("\n")
-  const base = blankLetter(existing, {
+  const letter: PreparedLetter = {
     kind: "vaccine",
     title,
     summary: `${draft.vaccineName} · ${draft.doses.toLocaleString("en-US")} دز`,
@@ -396,8 +410,8 @@ export function createLetter(existing: Letter[], draft: Draft, today: Jalali): R
     createdAt: today,
     amount: draft.amount,
     quantity: `${draft.doses.toLocaleString("en-US")} دز`,
-  })
-  const letter = openRoute(buildSteps("vaccine", draft.requesterId, draft.amount), today, base)
+    steps: buildSteps("vaccine", draft.requesterId, draft.amount),
+  }
   return {
     ok: true,
     letter,
@@ -408,22 +422,22 @@ export function createLetter(existing: Letter[], draft: Draft, today: Jalali): R
   }
 }
 
-function blankLetter(
-  existing: Letter[],
-  input: Omit<Letter, "id" | "code" | "status" | "steps" | "thread" | "attachments">
-): Letter {
-  const prefix = codePrefix(input.kind)
-  const taken = existing.filter((letter) => letter.code.startsWith(prefix)).length
-  const serial = String(40 + taken).padStart(3, "0")
-  return {
-    ...input,
-    id: nextId(input.kind),
-    code: `${prefix}-1405-${serial}`,
+export function registerLetter(existing: Letter[], prepared: PreparedLetter): Letter {
+  const prefix = `${codePrefix(prepared.kind)}-${prepared.createdAt.y}-`
+  const usedNumbers = existing.filter((letter) => letter.code.startsWith(prefix))
+    .map((letter) => Number(letter.code.slice(prefix.length))).filter(Number.isSafeInteger)
+  const serial = String(Math.max(39, ...usedNumbers) + 1).padStart(3, "0")
+  let id = nextId(prepared.kind)
+  while (existing.some((letter) => letter.id === id)) id = nextId(prepared.kind)
+  return openRoute(prepared.steps, prepared.createdAt, {
+    ...prepared,
+    id,
+    code: prefix + serial,
     status: "in_progress",
     steps: [],
-    thread: [thread("system", "درخواست در کارتابل ثبت شد.", input.createdAt, "system")],
+    thread: [thread("system", "درخواست در کارتابل ثبت شد.", prepared.createdAt, "system")],
     attachments: [],
-  }
+  })
 }
 
 function codePrefix(kind: LetterKind): string {
@@ -435,44 +449,8 @@ function codePrefix(kind: LetterKind): string {
   return "ST"
 }
 
-export function createCustomLetter(
-  existing: Letter[],
-  input: {
-    requesterId: string
-    companyId: CompanyId
-    title: string
-    summary: string
-    body: string
-    formTitle: string
-    amount?: number
-    priority: Priority
-    deadline: Jalali
-    steps: Step[]
-  },
-  today: Jalali
-): Result {
-  if (input.title.trim().length < 3) return { ok: false, error: "موضوع نامه کوتاه است." }
-  if (input.body.trim().length < 8) return { ok: false, error: "متن نامه کوتاه است." }
-  if (input.steps.length === 0) return { ok: false, error: "برای این فرم مسیری نمانده است." }
-  const base = blankLetter(existing, {
-    kind: "custom",
-    title: input.title.trim(),
-    summary: input.summary,
-    body: input.body,
-    companyId: input.companyId,
-    requesterId: input.requesterId,
-    priority: input.priority,
-    deadline: input.deadline,
-    createdAt: today,
-    amount: input.amount,
-    formTitle: input.formTitle,
-  })
-  const letter = openRoute(input.steps, today, base)
-  return { ok: true, letter, message: "درخواست ثبت شد و به ایستگاه اول رفت." }
-}
-
-export function routePreview(kind: CreatableKind, requesterId: string, amount?: number): Step[] {
-  return buildSteps(kind, requesterId, amount).filter((step) => step.mode !== "cc").concat(
-    buildSteps(kind, requesterId, amount).filter((step) => step.mode === "cc")
-  )
+export function createLetter(existing: Letter[], draft: Draft, today: Jalali): Result {
+  const result = prepareLetter(draft, today)
+  if (!result.ok) return result
+  return { ...result, letter: registerLetter(existing, result.letter) }
 }
