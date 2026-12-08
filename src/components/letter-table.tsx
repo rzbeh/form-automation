@@ -13,12 +13,12 @@ import type { Letter, LetterKind } from "@/lib/types"
 
 const symbols: Record<LetterKind, { icon: LucideIcon; tone: string }> = {
   leave: { icon: BriefcaseBusiness, tone: "sage" },
-  feed: { icon: Wheat, tone: "clay" },
-  vaccine: { icon: Syringe, tone: "lilac" },
-  incoming: { icon: MailOpen, tone: "blue" },
-  directive: { icon: Megaphone, tone: "clay" },
+  feed: { icon: Wheat, tone: "gold" },
+  vaccine: { icon: Syringe, tone: "neutral" },
+  incoming: { icon: MailOpen, tone: "teal" },
+  directive: { icon: Megaphone, tone: "gold" },
   correspondence: { icon: MailOpen, tone: "sage" },
-  custom: { icon: FileText, tone: "blue" },
+  custom: { icon: FileText, tone: "teal" },
 }
 
 function Subject({ letter }: { letter: Letter }) {

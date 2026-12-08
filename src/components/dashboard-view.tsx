@@ -70,14 +70,14 @@ export function DashboardView() {
         </section>
 
         <section className="surface summary-card">
-          <h2><span className="summary-icon tone-lilac"><Inbox size={20} /></span>نیاز به اقدام من</h2>
+          <h2><span className="summary-icon tone-teal"><Inbox size={20} /></span>نیاز به اقدام من</h2>
           <strong className="summary-total">{toFa(pending.length)}</strong>
           <p className="summary-detail"><Clock3 size={15} />گذشته از مهلت <b>{toFa(visible.filter(letter => isOverdue(letter)).length)}</b></p>
           <Link className="summary-link" href="/cartable" onClick={() => setCartableTab("action")}>منتظر اقدام من<ArrowLeft size={15} /></Link>
         </section>
 
         <section className="surface summary-card">
-          <h2><span className="summary-icon tone-blue"><Route size={20} /></span>وضعیت نامه‌ها</h2>
+          <h2><span className="summary-icon tone-gold"><Route size={20} /></span>وضعیت نامه‌ها</h2>
           <dl className="status-totals">
             <div><dt>در گردش</dt><dd>{toFa(circulating)}</dd></div>
             <div><dt>بایگانی شده</dt><dd>{toFa(archived.length)}</dd></div>
@@ -122,8 +122,8 @@ export function DashboardView() {
             <summary className="board-heading"><ListTodo size={19} />میز پیگیری<ChevronLeft size={16} /></summary>
             <div className="desk-board">
               <Lane title="منتظر من" tone="sage" letters={pending} />
-              <Lane title="نزد همکاران" tone="blue" letters={moving} />
-              <Lane title="بایگانی" tone="lilac" letters={archived} />
+              <Lane title="نزد همکاران" tone="teal" letters={moving} />
+              <Lane title="بایگانی" tone="neutral" letters={archived} />
             </div>
           </details>
         </div>

@@ -5,16 +5,16 @@ import type { LetterKind, LetterStatus, Priority } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const statusClass: Record<LetterStatus, string> = {
-  in_progress: "bg-[#e7eefc] text-[#1e4e9c]",
+  in_progress: "bg-accent text-accent-foreground",
   done: "bg-[#e5f6ec] text-[#0d7a45]",
-  rejected: "bg-[#fde8e8] text-[#b42318]",
-  returned: "bg-[#f8f1dc] text-[#8a6410]",
+  rejected: "bg-(--destructive-surface) text-destructive",
+  returned: "bg-(--warning-surface) text-(--warning-foreground)",
 }
 
 const priorityClass: Record<Priority, string> = {
-  normal: "bg-[#f2f2f4] text-[#3f3f46]",
-  urgent: "bg-[#f8efe4] text-[#8a5a12]",
-  immediate: "bg-[#fde8f0] text-[#9d174d]",
+  normal: "bg-muted text-foreground",
+  urgent: "bg-(--warning-surface) text-(--warning-foreground)",
+  immediate: "bg-(--destructive-surface) text-destructive",
 }
 
 export function Chip({ className, children }: { className?: string; children: ReactNode }) {

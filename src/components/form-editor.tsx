@@ -359,7 +359,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
             onChange={(event) => save({ ...form, body: event.target.value })}
             className="mt-3 min-h-40 rounded-xl bg-white leading-8"
           />
-          {problem ? <p className="mt-3 text-sm text-[#b42318]">{problem}</p> : null}
+          {problem ? <p className="mt-3 text-sm text-destructive">{problem}</p> : null}
           {!problem && unused.length > 0 ? (
             <p className="mt-3 text-xs leading-6 text-muted-foreground">
               این متغیرها هنوز داخل متن نیستند: {unused.map((field) => field.variable).join("، ")}

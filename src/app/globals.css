@@ -49,72 +49,66 @@
 }
 
 :root {
-  --background: #f7f7fa;
-  --foreground: #444050;
-  --card: oklch(1 0 0);
-  --card-foreground: #444050;
-  --popover: oklch(1 0 0);
-  --popover-foreground: #444050;
-  --primary: #6653cd;
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: #f0eef9;
-  --secondary-foreground: #564b83;
-  --muted: #f5f5f9;
-  --muted-foreground: #686578;
-  --accent: #efedff;
-  --accent-foreground: #5543af;
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: #e6e5ec;
-  --input: #d6d4df;
-  --ring: #7965d7;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
+  /* Sampled from public/nami-toyur-logo.png. */
+  --brand-teal: #039b9c;
+  --brand-gold: #fcb000;
+  --brand-red: #b9011d;
+
+  --background: #f5f7f6;
+  --foreground: #243a39;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: color-mix(in srgb, var(--brand-teal) 72%, black);
+  --primary-foreground: #fff;
+  --primary-hover: color-mix(in srgb, var(--primary) 83%, black);
+  --secondary: var(--brand-gold);
+  --secondary-foreground: #442e05;
+  --muted: #eff3f2;
+  --muted-foreground: #546664;
+  --accent: color-mix(in srgb, var(--brand-teal) 11%, white);
+  --accent-foreground: var(--primary-hover);
+  --destructive: var(--brand-red);
+  --destructive-surface: color-mix(in srgb, var(--brand-red) 8%, white);
+  --warning-surface: color-mix(in srgb, var(--brand-gold) 19%, white);
+  --warning-foreground: #79500a;
+  --border: #dce5e2;
+  --input: #c2d0cd;
+  --ring: var(--primary);
+  --chart-1: var(--brand-teal);
+  --chart-2: color-mix(in srgb, var(--brand-gold) 72%, black);
+  --chart-3: var(--primary);
+  --chart-4: var(--brand-red);
+  --chart-5: var(--muted-foreground);
   --radius: 0.5rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary-foreground: var(--primary-foreground);
   --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: var(--accent-foreground);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #102121;
+  --foreground: #e8f3f1;
+  --card: #192e2d;
+  --primary: #67d6d3;
+  --primary-foreground: #092c2b;
+  --primary-hover: #91e2df;
+  --muted: #253c3a;
+  --muted-foreground: #adc1bd;
+  --accent: #214443;
+  --accent-foreground: #a6e9e4;
+  --destructive: #ff9aab;
+  --destructive-surface: #49252d;
+  --warning-surface: #43351e;
+  --warning-foreground: #ffda84;
+  --border: #34504d;
+  --input: #496764;
 }
 
 @layer base {

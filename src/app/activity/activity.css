@@ -13,9 +13,10 @@
 .activity-day h3 { border-block: 1px solid var(--desk-line); background: var(--muted); color: var(--foreground); font-weight: 650; }
 .activity-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; padding: 16px 20px; }
 .activity-row + .activity-row { border-top: 1px solid var(--desk-line); }
-.activity-symbol { display: grid; place-items: center; align-self: start; width: 32px; height: 32px; color: #4d5b6a; background: #eef1f3; border-radius: 10px; }
+.activity-symbol { display: grid; place-items: center; align-self: start; width: 32px; height: 32px; color: var(--accent-foreground); background: var(--accent); border-radius: 10px; }
 .activity-symbol:is([data-action="approve"], [data-action="publish"], [data-action="acknowledge"]) { background: #eaf1e5; color: #415b39; }
-.activity-symbol:is([data-action="return"], [data-action="reject"], [data-action="remove"], [data-action="discard"]) { background: #f7ebe3; color: #84482f; }
+.activity-symbol[data-action="return"] { background: var(--warning-surface); color: var(--warning-foreground); }
+.activity-symbol:is([data-action="reject"], [data-action="remove"], [data-action="discard"]) { background: var(--destructive-surface); color: var(--destructive); }
 .activity-content { overflow-wrap: anywhere; font-size: 13px; line-height: 1.9; }
 .activity-who { font-size: 14px; }
 .activity-subject { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 10px; margin: 3px 0; }

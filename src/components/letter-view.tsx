@@ -164,7 +164,7 @@ function LetterDetails({ id }: { id: string }) {
                 onChange={(event) => setBodyDraft(event.target.value)}
                 className="mt-3 min-h-36 rounded-xl bg-muted"
               />
-              {error ? <p className="mt-2 text-xs text-[#b42318]">{error}</p> : null}
+              {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
               <Button
                 className="mt-3 h-10 w-full rounded-xl"
                 onClick={() => {
@@ -205,7 +205,7 @@ function LetterDetails({ id }: { id: string }) {
                     placeholder={letter.kind === "correspondence" ? "پاسخ نامه" : letter.kind === "incoming" ? "آمادگی بازدید و موجودی دارو را بنویسید" : "اگر رد یا برگشت می‌دهید، دلیل لازم است"}
                     className="mt-2 min-h-28 rounded-xl bg-muted"
                   />
-                  {error ? <p className="mt-2 text-xs text-[#b42318]">{error}</p> : null}
+                  {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
                   <div className="mt-3 grid gap-2">
                     <Button className="h-10 rounded-xl" onClick={() => run("approve")}>
                       <Check size={15}/>
@@ -246,7 +246,7 @@ function LetterDetails({ id }: { id: string }) {
                 className="mt-3 min-h-24 rounded-xl bg-muted"
                 placeholder="یادداشت شما مسیر را جابه‌جا نمی‌کند"
               />
-              {error ? <p className="mt-2 text-xs text-[#b42318]">{error}</p> : null}
+              {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
               <Button variant="outline" className="mt-3 h-10 w-full rounded-xl" onClick={() => run("note")}>
                 ثبت هامش
               </Button>
@@ -300,7 +300,7 @@ function StepRow({ step, last, letter }: { step: Step; last: boolean; letter: Le
           })}
         </ul>
         {letter.status === "returned" && rejected ? (
-          <p className="mt-1 text-[11px] text-[#8a6410]">برگشت خورده و منتظر اصلاح است.</p>
+          <p className="mt-1 text-[11px] text-(--warning-foreground)">برگشت خورده و منتظر اصلاح است.</p>
         ) : null}
       </div>
     </li>
