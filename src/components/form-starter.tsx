@@ -16,10 +16,10 @@ export function FormStarter() {
   const store = useStore()
   const router = useRouter()
   const user = store.currentUser
-  if (!canBuildForms(user.id)) return <div className="surface empty-state">
+  if (!canBuildForms(user.id, store.directory)) return <div className="surface empty-state">
     <h1>ساخت فرم در دسترس مدیران است</h1><Link href="/forms" className="quiet-link">بازگشت به فرم‌های من</Link>
   </div>
-  const existing = store.forms.filter((form) => canEditForm(user, form) || canFileForm(form, user))
+  const existing = store.forms.filter((form) => canEditForm(user, form, store.directory) || canFileForm(form, user))
   function open(draft: FormTemplate) {
     store.saveDraft(draft)
     router.push(recordHref("forms", draft.id))

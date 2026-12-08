@@ -4,7 +4,7 @@ import { TODAY } from "./dates"
 import { fileTemplate, initialForms, prepareTemplate, renderTemplate, rulesForForm, stepsForForm, validateForm } from "./forms"
 import { correspondenceForm, availableForms, inputErrors, prepareRequest, revisionForm } from "./employee-forms"
 import { addSuggestedField, addWrittenQuestion, adoptSeedPolicy, blankForm, copyForm, exampleValues, removeSuggestedField, startFromPreset, starters, suggestedFields } from "./form-builder"
-import { userById } from "./org"
+import { changeOrganization, initialOrganization, makeDirectory, userById } from "./org"
 import { isActionable } from "./selectors"
 import { act, registerLetter, resubmit } from "./workflow"
 import { letterIdentity } from "./identity"
@@ -228,4 +228,49 @@ test("a farm form follows its published signer order across company desks", () =
   const signed = act(filed.letter, "kamran", "approve", "", TODAY)
   assert.ok(signed.ok)
   assert.ok(isActionable(signed.letter, "mina"))
+})
+
+test("published role routes resolve within the chosen unit and keep filed assignees stable", () => {
+  const organization = initialOrganization()
+  const base = makeDirectory(organization)
+  const role = { id: "dispatch-reviewer", name: "بازبین پخش", permissions: [] }
+  const clerk = { ...base.userById("dispatch")!, roleId: role.id }
+  const partner = { ...base.userById("sales-orders")!, roleId: role.id }
+  const outsider = { ...base.userById("farm-store")!, roleId: role.id }
+  const directory = makeDirectory({
+    ...organization, roles: [...base.roles, role],
+    users: base.users.map((user) => [clerk, partner, outsider].find((member) => member.id === user.id) ?? user),
+  })
+  const form = { ...startFromPreset("general", base.userById("kamran")!), policy: undefined,
+    route: [{ id: "dispatch", title: "تأیید پخش", kind: "role", when: "always", roleId: role.id, companyId: "distribution" }] } as const
+  const editable = { ...form, route: [...form.route] }
+  const prepared = prepareTemplate(editable, "sara", { شرح: "بررسی آماده بودن بار" }, TODAY, directory)
+  assert.ok(prepared.ok)
+  const filed = registerLetter([], prepared.letter)
+  assert.equal(filed.steps[0].mode, "parallel")
+  assert.deepEqual(filed.steps[0].assigneeIds, [partner.id, clerk.id])
+  const renamed = changeOrganization(directory, { kind: "user", user: { ...clerk, roleId: "employee" } })
+  assert.notEqual(typeof renamed, "string")
+  if (typeof renamed === "string") return
+  const step = stepsForForm(editable, "sara", null, makeDirectory(renamed))[0]
+  assert.deepEqual(step.assigneeIds, [partner.id])
+  assert.ok(isActionable(filed, clerk.id))
+  const wronglyScoped = { ...editable, route: [{ ...editable.route[0], companyId: "hatchery" }] }
+  assert.ok(validateForm(wronglyScoped, directory))
+})
+
+test("only future forms use the configurable finance ceilings and the last administrator stays assigned", () => {
+  const organization = initialOrganization()
+  const admin = organization.roles.find((role) => role.id === "admin")!
+  assert.equal(typeof changeOrganization(organization, { kind: "role", role: { ...admin, permissions: [] } }), "string")
+  const configured = changeOrganization(organization, { kind: "workflow", settings: {
+    companyCeiling: 100_000_000, groupCeiling: 300_000_000, hiddenForms: ["feed"],
+  } })
+  assert.notEqual(typeof configured, "string")
+  if (typeof configured === "string") return
+  const directory = makeDirectory(configured)
+  assert.ok(!availableForms(directory.userById("kamran")!, [], directory).some((form) => form.kind === "feed"))
+  const repair = initialForms().find((form) => form.id === "repair")!
+  assert.ok(!stepsForForm(repair, "sara", 150_000_000).some((step) => step.id === "holding"))
+  assert.ok(stepsForForm(repair, "sara", 150_000_000, directory).some((step) => step.id === "holding"))
 })

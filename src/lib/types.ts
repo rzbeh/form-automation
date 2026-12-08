@@ -1,4 +1,4 @@
-export type CompanyId = "holding" | "farm" | "feed" | "slaughter" | "breeder" | "hatchery" | "distribution"
+export type CompanyId = string
 
 export type Jalali = { y: number; m: number; d: number }
 
@@ -87,7 +87,7 @@ export type FormField = {
   options: string[]
 }
 
-export type RouteKind = "supervisor" | "company-manager" | "holding-pair" | "ceo" | "person"
+export type RouteKind = "supervisor" | "company-manager" | "holding-pair" | "ceo" | "person" | "role"
 
 export type RouteWhen = "always" | "above-company" | "above-group"
 
@@ -97,6 +97,8 @@ export type RouteRule = {
   kind: RouteKind
   when: RouteWhen
   userId?: string
+  roleId?: string
+  companyId?: CompanyId
 }
 
 export type FormTemplate = {

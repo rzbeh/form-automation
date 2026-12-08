@@ -14,22 +14,21 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { companies, companyOrder, users } from "@/lib/org"
 import { validateForm } from "@/lib/forms"
 import { useStore } from "@/lib/store"
 import type { Letter, PreparedLetter } from "@/lib/types"
 
 export function NewLetterView() {
   const params = useSearchParams()
-  const { currentUser, forms } = useStore()
+  const { directory, currentUser, forms } = useStore()
   const templateId = params.get("form")
   const kind = params.get("kind")
   if (!templateId && !kind) return <FormsView choosing />
 
-  const form = !templateId && kind === "correspondence" ? correspondenceForm : availableForms(currentUser, forms).find((item) =>
+  const form = !templateId && kind === "correspondence" ? correspondenceForm : availableForms(currentUser, forms, directory).find((item) =>
     templateId ? item.kind === "custom" && item.template.id === templateId : item.kind === kind
   )
-  if (!form || (form.kind === "custom" && validateForm(form.template))) {
+  if (!form || (form.kind === "custom" && validateForm(form.template, directory))) {
     return (
       <div className="surface empty-state">
         <FolderOpen /><h1>این فرم در دسترس نیست</h1>
@@ -47,7 +46,7 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
   onCancel?: () => void
 }) {
   const router = useRouter()
-  const { currentUser, sendReviewed, resubmit } = useStore()
+  const { directory, currentUser, sendReviewed, resubmit } = useStore()
   const [values, setValues] = useState(initialValues)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState("")
@@ -65,7 +64,8 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
       if (control instanceof HTMLElement) control.focus()
       return
     }
-    const result = prepareRequest(form, currentUser, values, revision?.createdAt)
+    const requester = revision ? { ...currentUser, companyId: revision.companyId } : currentUser
+    const result = prepareRequest(form, requester, values, revision?.createdAt, directory)
     if (!result.ok) {
       setProblem(result.error)
       return
@@ -103,9 +103,9 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
 
   const directoryOptions: Record<string, { value: string; label: string }[]> = {}
   if (form.kind === "correspondence") {
-    const colleagues = users.filter(person => person.id !== currentUser.id)
-    directoryOptions.company = companyOrder.filter(id => colleagues.some(person => person.companyId === id))
-      .map(id => ({ value: id, label: companies[id].name }))
+    const colleagues = directory.users.filter(person => person.id !== currentUser.id)
+    directoryOptions.company = directory.companyOrder.filter(id => colleagues.some(person => person.companyId === id))
+      .map(id => ({ value: id, label: directory.companies[id].name }))
     directoryOptions.recipient = colleagues.filter(person => person.companyId === values.company)
       .map(person => ({ value: person.id, label: person.title + " · " + person.name }))
   }

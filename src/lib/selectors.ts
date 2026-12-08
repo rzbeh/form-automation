@@ -1,6 +1,6 @@
 import { TODAY, compareJalali, fromFaDigits } from "./dates"
 import { kindLabel } from "./labels"
-import { actorName, companies } from "./org"
+import { defaultDirectory } from "./org"
 import type { CartableTab, Jalali, Letter, RangeKey } from "./types"
 
 export function isOverdue(letter: Letter, today: Jalali = TODAY): boolean {
@@ -81,7 +81,7 @@ export function normalizeQuery(value: string): string {
   return fromFaDigits(value).replace(/\s+/g, " ").trim().toLowerCase()
 }
 
-export function matchesQuery(letter: Letter, query: string): boolean {
+export function matchesQuery(letter: Letter, query: string, directory = defaultDirectory): boolean {
   const needle = normalizeQuery(query)
   if (!needle) return true
   const haystack = normalizeQuery(
@@ -92,10 +92,10 @@ export function matchesQuery(letter: Letter, query: string): boolean {
       letter.summary,
       letter.counterpart ?? "",
       letter.formTitle ?? "",
-      actorName(letter.requesterId),
+      directory.actorName(letter.requesterId),
       kindLabel[letter.kind],
-      companies[letter.companyId].name,
-      ...letter.steps.flatMap((step) => step.assigneeIds.map((id) => actorName(id))),
+      directory.companies[letter.companyId].name,
+      ...letter.steps.flatMap((step) => step.assigneeIds.map((id) => directory.actorName(id))),
     ].join(" ")
   )
   return haystack.includes(needle)

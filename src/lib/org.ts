@@ -1,9 +1,10 @@
-import type { CompanyId } from "./types"
+import type { CompanyId, CreatableKind } from "./types"
 
 export type User = {
   id: string
   name: string
   title: string
+  roleId?: string
   companyId: CompanyId
   bg: string
   fg: string
@@ -112,3 +113,95 @@ export function personMark(name: string): string {
 
 export const COMPANY_CEILING = 200_000_000
 export const GROUP_CEILING = 500_000_000
+
+export type Permission = "admin" | "forms" | "reports"
+export type Role = { id: string; name: string; permissions: Permission[] }
+export type WorkflowSettings = { companyCeiling: number; groupCeiling: number; hiddenForms: CreatableKind[] }
+
+const defaultSettings: WorkflowSettings = {
+  companyCeiling: COMPANY_CEILING, groupCeiling: GROUP_CEILING, hiddenForms: [],
+}
+
+export type Organization = {
+  workflow?: WorkflowSettings
+  companies: Record<CompanyId, Company>
+  companyOrder: CompanyId[]
+  companyManager: Record<CompanyId, string>
+  users: User[]
+  roles: Role[]
+}
+
+const initialRoles: Role[] = [
+  { id: "admin", name: "مدیر سامانه", permissions: ["admin", "forms", "reports"] },
+  { id: "manager", name: "مدیر واحد", permissions: ["forms", "reports"] },
+  { id: "publisher", name: "مسئول فرم‌ها", permissions: ["forms"] },
+  { id: "employee", name: "کارمند", permissions: [] },
+]
+
+export function initialOrganization(): Organization {
+  return {
+    companies, companyOrder, companyManager, roles: initialRoles,
+    users: users.map((user) => ({ ...user, roleId: user.id === companyManager.holding ? "admin"
+      : managesCompany(user) ? "manager" : /مدیر|معاون|دبیرخانه/.test(user.title) ? "publisher" : "employee" })),
+  }
+}
+
+export function makeDirectory(organization: Organization) {
+  const people = new Map(organization.users.map((user) => [user.id, user]))
+  const roles = new Map(organization.roles.map((role) => [role.id, role]))
+  return {
+    ...organization,
+    workflow: organization.workflow ?? defaultSettings,
+    userById: (id: string) => people.get(id),
+    actorName: (id: string) => id === "system" ? "سامانه" : people.get(id)?.name ?? "کاربر",
+    hasPermission: (user: User, permission: Permission) => roles.get(people.get(user.id)?.roleId ?? "")?.permissions.includes(permission) ?? false,
+  }
+}
+
+export type Directory = ReturnType<typeof makeDirectory>
+export const defaultDirectory = makeDirectory(initialOrganization())
+
+export type OrganizationChange =
+  | { kind: "workflow"; settings: WorkflowSettings }
+  | { kind: "role"; role: Role }
+  | { kind: "user"; user: User }
+  | { kind: "company"; company: Company; managerId: string }
+
+export function changeOrganization(organization: Organization, change: OrganizationChange): Organization | string {
+  function upsert<T extends { id: string }>(items: T[], item: T) {
+    return items.some((entry) => entry.id === item.id) ? items.map((entry) => entry.id === item.id ? item : entry) : [...items, item]
+  }
+
+  if (change.kind === "workflow") {
+    const { companyCeiling, groupCeiling } = change.settings
+    if (!Number.isSafeInteger(companyCeiling) || !Number.isSafeInteger(groupCeiling) || companyCeiling <= 0 || groupCeiling <= companyCeiling) {
+      return "سقف شرکت باید مثبت و کمتر از سقف گروه باشد. هر دو مبلغ را به تومان وارد کنید."
+    }
+    return { ...organization, workflow: change.settings }
+  }
+
+  if (change.kind === "company") {
+    const { company, managerId } = change
+    const oldManager = organization.companyManager[company.id]
+    if (company.name.trim().length < 2 || company.full.trim().length < 2) return "نام کوتاه و نام کامل واحد را وارد کنید."
+    if (managerId && !organization.users.some((user) => user.id === managerId && user.companyId === company.id)) return "مدیر باید از کارکنان همان واحد باشد."
+    if (oldManager && !managerId) return "مدیر جایگزین واحد را انتخاب کنید."
+    return {
+      ...organization, companies: { ...organization.companies, [company.id]: company },
+      companyOrder: organization.companies[company.id] ? organization.companyOrder : [...organization.companyOrder, company.id],
+      companyManager: { ...organization.companyManager, [company.id]: managerId },
+    }
+  }
+  if (change.kind === "role" && change.role.name.trim().length < 2) return "نام نقش را وارد کنید."
+  if (change.kind === "user") {
+    const { user } = change
+    if (user.name.trim().length < 2 || user.title.trim().length < 2) return "نام و سمت کاربر را وارد کنید."
+    if (!organization.companies[user.companyId] || !organization.roles.some((role) => role.id === user.roleId)) return "واحد و نقش کاربر را مشخص کنید."
+    if (organization.companyOrder.some((id) => organization.companyManager[id] === user.id && id !== user.companyId)) return "پیش از جابه‌جایی مدیر، جایگزین او را در واحد مبدأ تعیین کنید."
+  }
+  const next = change.kind === "role" ? { ...organization, roles: upsert(organization.roles, change.role) }
+    : { ...organization, users: upsert(organization.users, change.user) }
+  const directory = makeDirectory(next)
+  if (!next.users.some((user) => directory.hasPermission(user, "admin"))) return "حداقل یک کاربر باید دسترسی مدیریت سامانه داشته باشد."
+  return next
+}

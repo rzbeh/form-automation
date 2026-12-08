@@ -8,7 +8,6 @@ import { recordHref } from "@/lib/record-href"
 import { actionText, activityMatches, canSeeActivity, letterDestination, type Activity } from "@/lib/activity"
 import { formatJalali, toFa } from "@/lib/dates"
 import { canEditForm } from "@/lib/forms"
-import { actorName, companies, companyOrder, managesCompany } from "@/lib/org"
 import { useStore } from "@/lib/store"
 
 const subjectNames = { letter: "نامه", form: "فرم", profile: "پروفایل" }
@@ -20,10 +19,10 @@ const actionNames: Record<Activity["action"], string> = {
 }
 
 export function ActivityView() {
-  const { currentUser, hydrated } = useStore()
+  const { directory, currentUser, hydrated } = useStore()
   const params = useSearchParams()
   if (!hydrated) return <p role="status">در حال آماده‌سازی گزارش…</p>
-  if (!managesCompany(currentUser)) return <section className="surface empty-state">
+  if (!canSeeActivity(currentUser, currentUser.companyId, directory)) return <section className="surface empty-state">
     <History /><h1>گزارش فعالیت‌ها ویژه مدیران است</h1>
     <Link className="quiet-link" href="/">بازگشت به میز کار</Link>
   </section>
@@ -31,20 +30,20 @@ export function ActivityView() {
 }
 
 function ManagerActivity({ subject, id }: { subject: string | null; id: string | null }) {
-  const { currentUser, activity } = useStore()
+  const { directory, currentUser, activity } = useStore()
   const [section, setSection] = useState<keyof typeof sections>("all")
   const [query, setQuery] = useState("")
   const [action, setAction] = useState("")
   const [company, setCompany] = useState("")
   const [limit, setLimit] = useState(30)
-  const group = currentUser.companyId === "holding"
-  const allowed = activity.filter((event) => canSeeActivity(currentUser, event.companyId))
+  const group = currentUser.companyId === "holding" || directory.hasPermission(currentUser, "admin")
+  const allowed = activity.filter((event) => canSeeActivity(currentUser, event.companyId, directory))
   if (subject || id) {
     return <SubjectHistory events={allowed.filter((event) => event.subject === subject && event.subjectId === id)} />
   }
   const scoped = allowed.filter((event) => (section === "all" || event.subject === section) && (!company || event.companyId === company))
   const actions = [...new Set(scoped.map((event) => event.action))]
-  const filtered = scoped.filter((event) => (!action || event.action === action) && activityMatches(event, query)).reverse()
+  const filtered = scoped.filter((event) => (!action || event.action === action) && activityMatches(event, query, directory)).reverse()
   const rows = filtered.slice(0, limit)
   function clear() {
     setSection("all")
@@ -55,7 +54,7 @@ function ManagerActivity({ subject, id }: { subject: string | null; id: string |
   }
   return <div className="activity-page">
     <header className="page-heading"><div><h1>گزارش فعالیت‌ها</h1>
-      <p className="heading-note">{group ? "ستاد و شرکت‌های تابعه نامی طیور" : companies[currentUser.companyId].full}</p>
+      <p className="heading-note">{group ? "ستاد و شرکت‌های تابعه نامی طیور" : directory.companies[currentUser.companyId].full}</p>
     </div></header>
     <div className="surface activity-panel">
       <div className="activity-tools">
@@ -71,7 +70,7 @@ function ManagerActivity({ subject, id }: { subject: string | null; id: string |
             <option value="">همه اقدام‌ها</option>{actions.map((key) => <option key={key} value={key}>{actionNames[key]}</option>)}
           </select></label>
           {group && <label>شرکت<select aria-label="شرکت" value={company} onChange={(e) => { setCompany(e.target.value); setAction(""); setLimit(30) }}>
-            <option value="">همه شرکت‌ها</option>{companyOrder.map((key) => <option key={key} value={key}>{companies[key].name}</option>)}
+            <option value="">همه شرکت‌ها</option>{directory.companyOrder.map((key) => <option key={key} value={key}>{directory.companies[key].name}</option>)}
           </select></label>}
         </div>
       </div>
@@ -86,20 +85,20 @@ function ManagerActivity({ subject, id }: { subject: string | null; id: string |
 }
 
 function SubjectHistory({ events }: { events: Activity[] }) {
-  const { letters, forms, formDrafts, currentUser } = useStore()
+  const { directory, letters, forms, formDrafts, currentUser } = useStore()
   const latest = events.at(-1)
-  const letter = latest?.subject === "letter" ? letters.find((item) => item.id === latest.subjectId && canSeeActivity(currentUser, item.companyId)) : undefined
-  const form = latest?.subject === "form" ? [...formDrafts, ...forms].find((item) => item.id === latest.subjectId && canEditForm(currentUser, item)) : undefined
+  const letter = latest?.subject === "letter" ? letters.find((item) => item.id === latest.subjectId && canSeeActivity(currentUser, item.companyId, directory)) : undefined
+  const form = latest?.subject === "form" ? [...formDrafts, ...forms].find((item) => item.id === latest.subjectId && canEditForm(currentUser, item, directory)) : undefined
   return <div className="activity-page">
     <Link className="quiet-link activity-back" href="/activity"><ArrowRight size={15} />همه فعالیت‌ها</Link>
     {!latest ? <div className="surface empty-state"><History /><h1>سابقه‌ای در محدوده گزارش شما پیدا نشد.</h1></div> : <>
       <header className="page-heading"><div><p className="heading-note">پیگیری {subjectNames[latest.subject]}</p>
-        <h1>{latest.title}</h1><p className="heading-note">{companies[latest.companyId].full} {latest.code && <bdi> · {toFa(latest.code)}</bdi>}</p>
+        <h1>{latest.title}</h1><p className="heading-note">{directory.companies[latest.companyId].full} {latest.code && <bdi> · {toFa(latest.code)}</bdi>}</p>
       </div>
         {letter && <Link className="primary-action" href={recordHref("letters", letter.id)}>باز کردن نامه<ArrowLeft size={15} /></Link>}
         {form && <Link className="primary-action" href={recordHref("forms", form.id)}>باز کردن فرم<ArrowLeft size={15} /></Link>}
       </header>
-      {letter && <p className="activity-current"><ClipboardList size={18}/><strong>وضعیت فعلی</strong>{letterDestination(letter)}</p>}
+      {letter && <p className="activity-current"><ClipboardList size={18}/><strong>وضعیت فعلی</strong>{letterDestination(letter, directory)}</p>}
       <section className="surface activity-panel">
         <div className="panel-heading"><h2 className="font-bold">مسیر فعالیت‌ها</h2><small>{toFa(events.length)} فعالیت · از ابتدا تاکنون</small></div>
         <ActivityDays events={events} trace />
@@ -122,6 +121,7 @@ function ActivityDays({ events, trace = false }: { events: Activity[]; trace?: b
 }
 
 function ActivityRow({ event, trace }: { event: Activity; trace: boolean }) {
+  const { directory } = useStore()
   const { action } = event
   const Icon = event.subject === "form" ? FilePenLine : event.subject === "profile" ? UserRound :
     action === "approve" || action === "acknowledge" ? Check : action === "return" ? RotateCcw : action === "reject" ? X :
@@ -131,9 +131,9 @@ function ActivityRow({ event, trace }: { event: Activity; trace: boolean }) {
   return <li className="activity-row">
     <span className="activity-symbol" data-action={action}><Icon size={17} aria-hidden /></span>
     <div className="activity-content">
-      <p className="activity-who"><strong>{actorName(event.actorId)}</strong> {actionText[action]}.</p>
+      <p className="activity-who"><strong>{directory.actorName(event.actorId)}</strong> {actionText[action]}.</p>
       {event.stage && <small className="text-muted-foreground">مرحله · {event.stage}</small>}
-      {!trace && <div className="activity-subject"><span>{event.title}</span>{event.code && <bdi>{toFa(event.code)}</bdi>}<small>{companies[event.companyId].name}</small></div>}
+      {!trace && <div className="activity-subject"><span>{event.title}</span>{event.code && <bdi>{toFa(event.code)}</bdi>}<small>{directory.companies[event.companyId].name}</small></div>}
       {detail && <p className="activity-detail">{(action === "return" || action === "reject") && <b>دلیل · </b>}{toFa(detail)}</p>}
       {event.outcome && <p className="activity-outcome">{toFa(event.outcome)}</p>}
     </div>

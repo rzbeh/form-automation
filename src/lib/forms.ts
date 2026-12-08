@@ -1,5 +1,5 @@
 import { day, formatJalali, formatToman, fromFaDigits, parseAmount, toFa, type Jalali } from "./dates"
-import { companies, companyManager, companyOrder, COMPANY_CEILING, GROUP_CEILING, userById, type User } from "./org"
+import { companies, companyOrder, defaultDirectory, type Directory, type User } from "./org"
 import type { CompanyId, FormField, FormTemplate, Letter, PreparedLetter, RouteRule, Step } from "./types"
 import { operationalForm, operationalScenarios } from "./operational-scenarios"
 import { makeStep, registerLetter, type Result } from "./workflow"
@@ -8,15 +8,15 @@ export const SYSTEM_VARIABLES = ["نام", "سمت", "شرکت", "امروز"] a
 
 const VAR_NAME = /^[\u0600-\u06FFa-zA-Z][\u0600-\u06FFa-zA-Z0-9]*$/
 
-export function canBuildForms(userId: string): boolean {
-  const user = userById(userId)
+export function canBuildForms(userId: string, directory = defaultDirectory): boolean {
+  const user = directory.userById(userId)
   if (!user) return false
-  return /مدیر|معاون|دبیرخانه/.test(user.title)
+  return directory.hasPermission(user, "forms") || directory.hasPermission(user, "admin")
 }
 
-export function canEditForm(user: User, form: FormTemplate): boolean {
-  if (!canBuildForms(user.id)) return false
-  if (user.companyId === "holding") return true
+export function canEditForm(user: User, form: FormTemplate, directory = defaultDirectory): boolean {
+  if (!canBuildForms(user.id, directory)) return false
+  if (directory.hasPermission(user, "admin") || user.companyId === "holding") return true
   return form.companyId === user.companyId
 }
 
@@ -43,8 +43,8 @@ export function rulesForForm(form: FormTemplate): RouteRule[] {
   if (form.companyId === "farm" || form.companyId === "all") {
     rules.push({ id: "supervisor", title: "تأیید سرپرست سالن", kind: "supervisor", when: "always" })
   }
-  const managerTitle = { hatchery: "تأیید مدیر جوجه‌کشی", distribution: "تأیید مدیر فروش و پخش", breeder: "تأیید مدیر واحد مرغ مادر", farm: "تأیید مدیر مجتمع", slaughter: "تأیید مدیر کشتارگاه", feed: "تأیید مدیر کارخانه خوراک", holding: "تأیید مدیر شرکت", all: "تأیید مدیر شرکت" }
-  rules.push({ id: "manager", title: managerTitle[form.companyId], kind: "company-manager", when: "always" })
+  const managerTitle: Record<string, string> = { hatchery: "تأیید مدیر جوجه‌کشی", distribution: "تأیید مدیر فروش و پخش", breeder: "تأیید مدیر واحد مرغ مادر", farm: "تأیید مدیر مجتمع", slaughter: "تأیید مدیر کشتارگاه", feed: "تأیید مدیر کارخانه خوراک", holding: "تأیید مدیر شرکت", all: "تأیید مدیر شرکت" }
+  rules.push({ id: "manager", title: managerTitle[form.companyId] ?? "تأیید مدیر واحد", kind: "company-manager", when: "always" })
   if (form.policy === "expense") {
     rules.push(
       { id: "holding", title: "تأیید مالی و بازرگانی ستاد", kind: "holding-pair", when: "above-company" },
@@ -64,25 +64,26 @@ export function routeSummary(form: FormTemplate): string {
     .join(" · ")
 }
 
-function letterCompany(form: FormTemplate, requesterId: string): CompanyId {
+function letterCompany(form: FormTemplate, requesterId: string, directory: Directory, origin?: CompanyId): CompanyId {
   if (form.companyId !== "all") return form.companyId
-  return userById(requesterId)?.companyId ?? "holding"
+  return origin ?? directory.userById(requesterId)?.companyId ?? "holding"
 }
 
-export function stepsForForm(form: FormTemplate, requesterId: string, amount: number | null): Step[] {
-  const companyId = letterCompany(form, requesterId)
+export function stepsForForm(form: FormTemplate, requesterId: string, amount: number | null, directory = defaultDirectory, origin?: CompanyId): Step[] {
+  const companyId = letterCompany(form, requesterId, directory, origin)
   const steps: Step[] = []
   for (const rule of rulesForForm(form)) {
-    if (rule.when === "above-company" && !(amount != null && amount > COMPANY_CEILING)) continue
-    if (rule.when === "above-group" && !(amount != null && amount > GROUP_CEILING)) continue
-    const resolved = resolveRule(rule, companyId, requesterId)
+    if (rule.when === "above-company" && !(amount != null && amount > directory.workflow.companyCeiling)) continue
+    if (rule.when === "above-group" && !(amount != null && amount > directory.workflow.groupCeiling)) continue
+    const resolved = resolveRule(rule, companyId, requesterId, directory)
+    if (!resolved && (rule.kind === "role" || (rule.kind === "company-manager" && !directory.companyManager[companyId]))) return []
     if (!resolved) continue
     const stepId = rule.kind === "holding-pair" ? "holding" : rule.kind === "ceo" ? "ceo" : rule.id
     steps.push(makeStep(stepId, rule.title, resolved.mode, resolved.ids))
   }
   if (steps.length === 0) {
-    const manager = companyManager[companyId]
-    const who = manager === requesterId ? "mina" : manager
+    const manager = directory.companyManager[companyId]
+    const who = !manager || manager === requesterId ? "mina" : manager
     steps.push(makeStep("file", "ثبت در دبیرخانه", "sequential", [who]))
   }
   return steps
@@ -91,20 +92,25 @@ export function stepsForForm(form: FormTemplate, requesterId: string, amount: nu
 function resolveRule(
   rule: RouteRule,
   companyId: CompanyId,
-  requesterId: string
+  requesterId: string,
+  directory: Directory,
 ): { ids: string[]; mode: Step["mode"] } | null {
   let ids: string[] = []
   let mode: Step["mode"] = "sequential"
   if (rule.kind === "supervisor") {
-    if (companyId === "farm" && requesterId !== "reza" && requesterId !== "kamran") ids = ["reza"]
+    if (companyId === "farm" && requesterId !== "reza" && requesterId !== directory.companyManager.farm) ids = ["reza"]
   } else if (rule.kind === "company-manager") {
-    const manager = companyManager[companyId]
-    if (manager !== requesterId) ids = [manager]
+    const manager = directory.companyManager[companyId]
+    if (manager && manager !== requesterId) ids = [manager]
   } else if (rule.kind === "holding-pair") {
     ids = ["homayoun", "shahram"].filter((id) => id !== requesterId)
     mode = ids.length > 1 ? "parallel" : "sequential"
   } else if (rule.kind === "ceo") {
-    if (requesterId !== "amirhossein") ids = ["amirhossein"]
+    if (requesterId !== directory.companyManager.holding) ids = [directory.companyManager.holding]
+  } else if (rule.kind === "role") {
+    ids = directory.users.filter((user) => user.id !== requesterId && user.roleId === rule.roleId &&
+      user.companyId === (rule.companyId ?? companyId)).map((user) => user.id)
+    mode = ids.length > 1 ? "parallel" : "sequential"
   } else if (rule.kind === "person" && rule.userId && rule.userId !== requesterId) {
     ids = [rule.userId]
   }
@@ -112,7 +118,7 @@ function resolveRule(
   return { ids, mode }
 }
 
-export function validateForm(form: FormTemplate): string | null {
+export function validateForm(form: FormTemplate, directory = defaultDirectory): string | null {
   if (form.title.trim().length < 3) return "نام فرم را کامل‌تر بنویسید."
   if (form.fields.length === 0) return "حداقل یک فیلد لازم است."
   const names = new Set<string>()
@@ -133,6 +139,16 @@ export function validateForm(form: FormTemplate): string | null {
     return "برای روال هزینه‌ها، یک پرسش الزامی برای مبلغ لازم است."
   }
   if (rulesForForm(form).length === 0) return "حداقل یک ایستگاه برای مسیر بگذارید."
+  for (const rule of rulesForForm(form)) {
+    if (rule.kind === "person" && !directory.userById(rule.userId ?? "")) return "امضاکننده را از فهرست کاربران انتخاب کنید."
+    if (rule.kind === "role") {
+      if (!directory.roles.some((role) => role.id === rule.roleId)) return "نقش امضاکننده را انتخاب کنید."
+      const scope = rule.companyId ?? form.companyId
+      if (!directory.users.some((user) => user.roleId === rule.roleId && (scope === "all" || user.companyId === scope))) {
+        return "برای نقش امضاکننده در واحد مقصد کاربری تعریف کنید."
+      }
+    }
+  }
   const unknown = tokensIn(form.body).filter(
     (token) => !names.has(token) && !(SYSTEM_VARIABLES as readonly string[]).includes(token)
   )
@@ -144,18 +160,21 @@ export function prepareTemplate(
   form: FormTemplate,
   requesterId: string,
   raw: Record<string, string>,
-  today: Jalali
+  today: Jalali,
+  directory = defaultDirectory,
+  origin?: CompanyId,
 ): Result<PreparedLetter> {
-  const user = userById(requesterId)
-  if (!user) return { ok: false, error: "کاربر پیدا نشد." }
+  const account = directory.userById(requesterId)
+  if (!account) return { ok: false, error: "کاربر پیدا نشد." }
+  const user = origin ? { ...account, companyId: origin } : account
   if (!canFileForm(form, user)) return { ok: false, error: "این فرم برای شرکت شما باز نیست." }
-  const problem = validateForm(form)
+  const problem = validateForm(form, directory)
   if (problem) return { ok: false, error: problem }
 
   const values: Record<string, string> = {
     نام: user.name,
     سمت: user.title,
-    شرکت: companies[user.companyId].name,
+    شرکت: directory.companies[user.companyId].name,
     امروز: formatJalali(today),
   }
   let amount: number | null = null
@@ -213,13 +232,15 @@ export function prepareTemplate(
 
   const title = subject ? `${form.title}، ${subject.slice(0, 42)}` : form.title
   const priority =
-    amount != null && amount > GROUP_CEILING
+    amount != null && amount > directory.workflow.groupCeiling
       ? "immediate"
-      : amount != null && amount > COMPANY_CEILING
+      : amount != null && amount > directory.workflow.companyCeiling
         ? "urgent"
         : "normal"
-  const companyId = letterCompany(form, requesterId)
+  const companyId = letterCompany(form, requesterId, directory, origin)
 
+  const steps = stepsForForm(form, requesterId, amount, directory, origin)
+  if (steps.length === 0) return { ok: false, error: "برای یکی از مراحل فرم، امضاکننده‌ای در واحد مقصد در دسترس نیست." }
   const body = renderTemplate(form.body, values)
   if (body.trim().length < 8) return { ok: false, error: "متن نامه کوتاه است." }
   return {
@@ -240,7 +261,7 @@ export function prepareTemplate(
       amount: amount ?? undefined,
       priority,
       deadline,
-      steps: stepsForForm(form, requesterId, amount),
+      steps,
     },
   }
 }

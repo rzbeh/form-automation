@@ -1,12 +1,14 @@
 "use client"
 
 import Image from "next/image"
-import { personMark, userById } from "@/lib/org"
+import { personMark } from "@/lib/org"
+import { useStore } from "@/lib/store"
 import { useProfilePhoto } from "@/lib/profile-photo"
 
 const sizes = { sm: "size-7 text-[11px]", md: "size-9 text-xs", lg: "size-24 text-3xl" }
 
 export function Avatar({ userId, size = "md" }: { userId: string; size?: keyof typeof sizes }) {
+  const { userById } = useStore().directory
   const user = userById(userId)
   const photo = useProfilePhoto(userId)
   return (

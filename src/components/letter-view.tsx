@@ -15,7 +15,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { formatJalali, toFa } from "@/lib/dates"
 import { revisionForm } from "@/lib/employee-forms"
 import { canSeeActivity } from "@/lib/activity"
-import { actorName, userById } from "@/lib/org"
 import { activeStep, isActionable, isInvolved } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
 import type { DecisionAction, Letter, Step } from "@/lib/types"
@@ -32,6 +31,7 @@ export function LetterView({ id }: { id: string }) {
 
 function LetterDetails({ id }: { id: string }) {
   const store = useStore()
+  const { actorName } = store.directory
   const letter = store.letters.find((item) => item.id === id)
   const [note, setNote] = useState("")
   const [bodyDraft, setBodyDraft] = useState<string | null>(null)
@@ -40,7 +40,7 @@ function LetterDetails({ id }: { id: string }) {
   const [editing, setEditing] = useState(false)
 
   if (!store.hydrated) return <p role="status">در حال باز کردن نامه…</p>
-  if (!letter || (letter.kind === "correspondence" && !isInvolved(letter, store.currentUser.id) && !canSeeActivity(store.currentUser, letter.companyId))) {
+  if (!letter || (letter.kind === "correspondence" && !isInvolved(letter, store.currentUser.id) && !canSeeActivity(store.currentUser, letter.companyId, store.directory))) {
     return (
       <div className="surface px-6 py-16 text-center">
         <h1 className="text-lg font-semibold">نامه در دسترس نیست</h1>
@@ -125,7 +125,7 @@ function LetterDetails({ id }: { id: string }) {
         <LetterDocument letter={letter} code={letter.code} attachments={letter.attachments}>
           <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t pt-5">
             <h2 className="flex items-center gap-2 text-base font-bold"><History size={17} />سابقه نامه</h2>
-            {canSeeActivity(user, letter.companyId) && <Link className="quiet-link" href={{ pathname: "/activity", query: { subject: "letter", id: letter.id } }}>پیگیری در گزارش فعالیت‌ها</Link>}
+            {canSeeActivity(user, letter.companyId, store.directory) && <Link className="quiet-link" href={{ pathname: "/activity", query: { subject: "letter", id: letter.id } }}>پیگیری در گزارش فعالیت‌ها</Link>}
           </div>
           <ol className="mt-3 grid gap-3">
             {letter.thread.map((item, index) => (
@@ -259,6 +259,7 @@ function LetterDetails({ id }: { id: string }) {
 }
 
 function StepRow({ step, last, letter }: { step: Step; last: boolean; letter: Letter }) {
+  const { actorName, userById } = useStore().directory
   const rejected = step.decisions.some((decision) => decision.action === "reject" || decision.action === "return")
   const label =
     step.mode === "cc"

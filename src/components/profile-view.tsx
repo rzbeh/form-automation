@@ -4,12 +4,12 @@ import { Camera, ContactRound, Trash2 } from "lucide-react"
 import { useRef, useState, type ChangeEvent } from "react"
 import { Avatar } from "@/components/person"
 import { Button } from "@/components/ui/button"
-import { companies } from "@/lib/org"
+
 import { acceptedPhotoTypes, prepareProfilePhoto, saveProfilePhoto, useProfilePhoto } from "@/lib/profile-photo"
 import { useStore } from "@/lib/store"
 
 export function ProfileView() {
-  const { currentUser, hydrated } = useStore()
+  const { directory: { companies }, currentUser, hydrated } = useStore()
   if (!hydrated) return <p role="status">در حال آماده‌سازی پروفایل…</p>
   const company = companies[currentUser.companyId]
   const details = [

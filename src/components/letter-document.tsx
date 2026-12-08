@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { BrandMark } from "@/components/brand-mark"
 import { formatJalali, formatToman, toFa } from "@/lib/dates"
 import { priorityLabel } from "@/lib/labels"
-import { actorName, companies } from "@/lib/org"
+import { useStore } from "@/lib/store"
 import type { Attachment, PreparedLetter } from "@/lib/types"
 
 type Props = {
@@ -15,6 +15,7 @@ type Props = {
 }
 
 export function LetterDocument({ letter, code, attachments = [], showTitle, children }: Props) {
+  const { actorName, companies } = useStore().directory
   const details = [
     { label: "ثبت‌کننده", value: actorName(letter.requesterId) },
     { label: "تاریخ نامه", value: formatJalali(letter.createdAt) },

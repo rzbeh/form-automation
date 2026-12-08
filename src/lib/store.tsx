@@ -14,7 +14,7 @@ import { appendActivity, existingLetterActivity, eventStamp, formActivity, lette
 import { canEditForm, initialForms, validateForm } from "@/lib/forms"
 import { operationalForm, operationalScenarios } from "@/lib/operational-scenarios"
 import { adoptSeedPolicy } from "@/lib/form-builder"
-import { companies, companyOrder, userById, users, type User } from "@/lib/org"
+import { changeOrganization, companies, companyOrder, initialOrganization, makeDirectory, type Directory, type Organization, type OrganizationChange, type User } from "@/lib/org"
 import { initialCeoLetters, initialLetters, operationalLetters, refreshSampleEvidence } from "@/lib/seed"
 import type { CartableTab, DecisionAction, FormTemplate, Letter, PreparedLetter, RangeKey } from "@/lib/types"
 import { act as runAct, registerLetter, resubmit as runResubmit } from "@/lib/workflow"
@@ -23,6 +23,7 @@ const STORAGE_KEY = "nami-toyur-demo-v2"
 const CEO_STORAGE_KEY = "nami-toyur-ceo-demo-v1"
 
 type State = {
+  organization: Organization
   activity: Activity[]
   hydrated: boolean
   ceoDemo: boolean
@@ -36,6 +37,7 @@ type State = {
 }
 
 type Persisted = {
+  organization?: Organization
   activity?: Activity[]
   version: 2
   seedRevision?: number
@@ -52,6 +54,7 @@ function freshPersisted(ceo = false): Persisted {
 const seed = freshPersisted()
 
 const initialState: State = {
+  organization: initialOrganization(),
   activity: existingLetterActivity(seed.letters),
   hydrated: false,
   ceoDemo: false,
@@ -65,6 +68,7 @@ const initialState: State = {
 }
 
 type Action =
+  | { type: "update-organization"; change: OrganizationChange }
   | { type: "hydrate"; payload: Persisted; ceo: boolean }
   | { type: "set-user"; id: string }
   | { type: "set-search"; value: string }
@@ -87,9 +91,17 @@ function upsertForm(forms: FormTemplate[], form: FormTemplate) {
 function reducer(state: State, action: RecordedAction): State {
   const activity = appendActivity(state.activity, action.entry)
   switch (action.type) {
+    case "update-organization": {
+      const directory = makeDirectory(state.organization)
+      const actor = directory.userById(state.currentUserId)
+      if (!actor || !directory.hasPermission(actor, "admin")) return state
+      const organization = changeOrganization(state.organization, action.change)
+      return typeof organization === "string" ? state : { ...state, organization }
+    }
     case "hydrate":
       return {
         ...initialState,
+        organization: action.payload.organization ?? initialOrganization(),
         hydrated: true,
         ceoDemo: action.ceo,
         currentUserId: action.payload.currentUserId,
@@ -129,6 +141,8 @@ function reducer(state: State, action: RecordedAction): State {
 }
 
 type Store = {
+  directory: Directory
+  saveOrganization: (change: OrganizationChange) => string | undefined
   activity: Activity[]
   recordPhotoChange: (removed: boolean) => void
   hydrated: boolean
@@ -210,6 +224,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!state.hydrated) return
     const payload: Persisted = {
       version: 2,
+      organization: state.organization,
       seedRevision: 1,
       activity: state.activity,
       currentUserId: state.currentUserId,
@@ -219,12 +234,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (state.ceoDemo) window.sessionStorage.setItem(CEO_STORAGE_KEY, JSON.stringify(payload))
     else window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
-  }, [state.hydrated, state.ceoDemo, state.currentUserId, state.letters, state.forms, state.formDrafts, state.activity])
+  }, [state.organization, state.hydrated, state.ceoDemo, state.currentUserId, state.letters, state.forms, state.formDrafts, state.activity])
 
   const api = useMemo<Store>(() => {
-    const currentUser = userById(state.currentUserId) ?? users[1]!
+    const directory = makeDirectory(state.organization)
+    const currentUser = directory.userById(state.currentUserId) ?? directory.users[1]!
     return {
       currentUser,
+      directory,
+      saveOrganization: (change) => {
+        if (!directory.hasPermission(currentUser, "admin")) return "دسترسی مدیریت سامانه لازم است."
+        const result = changeOrganization(state.organization, change)
+        if (typeof result === "string") return result
+        dispatch({ type: "update-organization", change })
+      },
       activity: state.activity,
       recordPhotoChange: (removed) => dispatch({ type: "profile-photo", entry: {
         ...eventStamp(), actorId: currentUser.id, subject: "profile", subjectId: currentUser.id,
@@ -237,7 +260,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         window.sessionStorage.removeItem(CEO_STORAGE_KEY)
         dispatch({ type: "hydrate", payload: readPersisted(window.localStorage, STORAGE_KEY) ?? freshPersisted(), ceo: false })
       },
-      users,
+      users: directory.users,
       letters: state.letters,
       forms: state.forms,
       formDrafts: state.formDrafts,
@@ -250,48 +273,48 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setCartableTab: (value) => dispatch({ type: "set-tab", value }),
       reset: () => dispatch({ type: "hydrate", payload: freshPersisted(state.ceoDemo), ceo: state.ceoDemo }),
       saveDraft: (form) => {
-        if (!canEditForm(currentUser, form)) return
+        if (!canEditForm(currentUser, form, directory)) return
         const draft = state.formDrafts.find((item) => item.id === form.id)
         const previous = draft ?? state.forms.find((item) => item.id === form.id)
         if (draft && JSON.stringify(draft) === JSON.stringify(form)) return
-        dispatch({ type: "save-draft", form, entry: formActivity(previous ? "edit" : "draft", currentUser, form, previous) })
+        dispatch({ type: "save-draft", form, entry: formActivity(previous ? "edit" : "draft", currentUser, form, previous, directory) })
       },
       publishForm: (form) => {
-        if (!canEditForm(currentUser, form)) return "اجازه انتشار این فرم را ندارید."
-        const issue = validateForm(form)
+        if (!canEditForm(currentUser, form, directory)) return "اجازه انتشار این فرم را ندارید."
+        const issue = validateForm(form, directory)
         if (issue) return issue
         const published = state.forms.find((item) => item.id === form.id)
-        dispatch({ type: "publish-form", form, entry: formActivity(published ? "republish" : "publish", currentUser, form, published) })
+        dispatch({ type: "publish-form", form, entry: formActivity(published ? "republish" : "publish", currentUser, form, published, directory) })
       },
       discardDraft: (id) => {
         const draft = state.formDrafts.find((item) => item.id === id)
-        if (draft && canEditForm(currentUser, draft)) dispatch({ type: "discard-draft", id, entry: formActivity("discard", currentUser, draft) })
+        if (draft && canEditForm(currentUser, draft, directory)) dispatch({ type: "discard-draft", id, entry: formActivity("discard", currentUser, draft, undefined, directory) })
       },
       removeForm: (id) => {
         const form = state.formDrafts.find((item) => item.id === id) ?? state.forms.find((item) => item.id === id)
         const published = state.forms.some((item) => item.id === id)
-        if (form && canEditForm(currentUser, form)) dispatch({ type: "remove-form", id, entry: formActivity(published ? "remove" : "discard", currentUser, form) })
+        if (form && canEditForm(currentUser, form, directory)) dispatch({ type: "remove-form", id, entry: formActivity(published ? "remove" : "discard", currentUser, form, undefined, directory) })
       },
       act: (letterId, action, note) => {
         const letter = state.letters.find((item) => item.id === letterId)
         if (!letter) return { error: "نامه پیدا نشد." }
-        const result = runAct(letter, state.currentUserId, action, note, TODAY)
+        const result = runAct(letter, state.currentUserId, action, note, TODAY, undefined, directory)
         if (!result.ok) return { error: result.error }
-        dispatch({ type: "replace-letter", letter: result.letter, entry: letterActivity(result.letter, currentUser.id, action, letter) })
+        dispatch({ type: "replace-letter", letter: result.letter, entry: letterActivity(result.letter, currentUser.id, action, letter, directory) })
         return { message: result.message }
       },
       resubmit: (letterId, body) => {
         const letter = state.letters.find((item) => item.id === letterId)
         if (!letter) return { error: "نامه پیدا نشد." }
-        const result = runResubmit(letter, state.currentUserId, body, TODAY)
+        const result = runResubmit(letter, state.currentUserId, body, TODAY, directory)
         if (!result.ok) return { error: result.error }
-        dispatch({ type: "replace-letter", letter: result.letter, entry: letterActivity(result.letter, currentUser.id, "resubmit") })
+        dispatch({ type: "replace-letter", letter: result.letter, entry: letterActivity(result.letter, currentUser.id, "resubmit", undefined, directory) })
         return { message: result.message }
       },
       sendReviewed: (prepared) => {
         if (prepared.requesterId !== currentUser.id) return { error: "فرم را با نقش ثبت‌کننده باز کنید." }
         const letter = registerLetter(state.letters, prepared)
-        dispatch({ type: "add-letter", letter, entry: letterActivity(letter, currentUser.id, "register") })
+        dispatch({ type: "add-letter", letter, entry: letterActivity(letter, currentUser.id, "register", undefined, directory) })
         return { id: letter.id }
       },
     }

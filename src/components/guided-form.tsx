@@ -16,7 +16,6 @@ import { useAddedQuestionFocus } from "@/components/use-added-question-focus"
 import { formatToman, TODAY } from "@/lib/dates"
 import { addSuggestedField, addWrittenQuestion, builderSteps, fieldTypes, exampleAmounts, exampleValues, removeSuggestedField, suggestedFields } from "@/lib/form-builder"
 import { policyNames, prepareTemplate } from "@/lib/forms"
-import { companies } from "@/lib/org"
 import { useStore } from "@/lib/store"
 import type { FieldType, FormTemplate } from "@/lib/types"
 
@@ -31,10 +30,12 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState("")
   const [publishing, setPublishing] = useState(false)
-  const scope = form.companyId === "all" ? "همه شرکت‌ها" : companies[form.companyId].name
-  const requester = store.users.find((user) => form.companyId === "all" || user.companyId === form.companyId)!
+  const [sampleUserId, setSampleUserId] = useState("")
+  const scope = form.companyId === "all" ? "همه شرکت‌ها" : store.directory.companies[form.companyId].name
+  const eligible = store.users.filter((user) => form.companyId === "all" || user.companyId === form.companyId)
+  const requester = eligible.find((user) => user.id === sampleUserId) ?? eligible[0] ?? store.currentUser
   const sample = { ...exampleValues(form, exampleAmounts[0]), ...answers }
-  const preview = prepareTemplate(form, requester.id, sample, TODAY)
+  const preview = prepareTemplate(form, requester.id, sample, TODAY, store.directory)
   const amountFields = form.fields.filter((field) => field.type === "amount")
   const suggestions = suggestedFields(form)
   useEffect(() => {
@@ -160,6 +161,13 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (
                   {Object.entries(policyNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
                 </select>
               </div>
+              {form.route.some((rule) => rule.kind === "role") && eligible.length > 1 && (
+                <label className="request-field mt-3">ثبت‌کنندهٔ نمونه
+                  <select value={requester.id} onChange={(event) => { setSampleUserId(event.target.value); setProblem("") }}>
+                    {eligible.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
+                  </select>
+                </label>
+              )}
               {preview.ok && <div className="my-4"><RoutePreview steps={preview.letter.steps} /></div>}
               <Button variant="outline" type="button" onClick={() => { setProblem(""); setPanel("تأییدکنندگان"); setScreen("advanced") }}>
                 <Route />ویرایش ترتیب امضاها
@@ -170,7 +178,7 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (
       ) : preview.ok && (
         <>
           <div className="request-heading"><h2 className="text-lg font-bold">نمونه تکمیل‌شدهٔ «{form.title}»</h2>
-            <p>ثبت‌کنندهٔ نمونه · {requester.name} · {companies[requester.companyId].name}</p>
+            <p>ثبت‌کنندهٔ نمونه · {requester.name} · {store.directory.companies[requester.companyId].name}</p>
           </div>
           <div className="builder-grid">
             <LetterDocument letter={preview.letter} showTitle />

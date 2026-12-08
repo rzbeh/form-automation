@@ -6,7 +6,6 @@ import { useState } from "react"
 import { LetterTable } from "@/components/letter-table"
 import { toFa } from "@/lib/dates"
 import { kindLabel } from "@/lib/labels"
-import { companies } from "@/lib/org"
 import { matchesQuery, sortByUrgency, tabLetters } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
 import type { CartableTab, LetterKind } from "@/lib/types"
@@ -17,17 +16,17 @@ const tabs: { id: CartableTab; label: string }[] = [
 ]
 
 export function CartableView() {
-  const { letters, currentUser, cartableTab, search, setSearch, setCartableTab } = useStore()
+  const { directory, letters, currentUser, cartableTab, search, setSearch, setCartableTab } = useStore()
   const [kind, setKind] = useState<LetterKind | "all">("all")
   const sections = tabs.map((tab) => ({ ...tab, letters: tabLetters(letters, currentUser.id, tab.id) }))
   const current = sections.find((item) => item.id === cartableTab)!
   const rows = sortByUrgency(current.letters.filter((letter) =>
-    (kind === "all" || letter.kind === kind) && matchesQuery(letter, search)
+    (kind === "all" || letter.kind === kind) && matchesQuery(letter, search, directory)
   ))
   const filtered = kind !== "all" || Boolean(search)
   return <div>
     <header className="page-heading">
-      <div><p className="desk-date"><Inbox size={15}/>{companies[currentUser.companyId].name}</p>
+      <div><p className="desk-date"><Inbox size={15}/>{directory.companies[currentUser.companyId].name}</p>
         <h1>کارتابل</h1><p className="heading-note">{currentUser.name} · {currentUser.title}</p></div>
       <Link href="/letters/new?kind=correspondence" className="primary-action"><Plus size={16}/>نامه جدید</Link>
     </header>

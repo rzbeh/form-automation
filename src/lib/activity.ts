@@ -1,5 +1,5 @@
 import { compareJalali, formatJalali, formatToman, tehranDate, tehranTime, toFa } from "./dates"
-import { actorName, companies, managesCompany, type User } from "./org"
+import { defaultDirectory, type Directory, type User } from "./org"
 import { activeStep, normalizeQuery } from "./selectors"
 import type { CompanyId, DecisionAction, FormTemplate, Jalali, Letter } from "./types"
 
@@ -30,8 +30,8 @@ export type Activity = {
   outcome?: string
 }
 
-export function canSeeActivity(user: User, company: CompanyId) {
-  return managesCompany(user) && (user.companyId === "holding" || user.companyId === company)
+export function canSeeActivity(user: User, company: CompanyId, directory = defaultDirectory) {
+  return directory.hasPermission(user, "admin") || (directory.hasPermission(user, "reports") && (user.companyId === "holding" || user.companyId === company))
 }
 
 export function eventStamp() {
@@ -39,26 +39,26 @@ export function eventStamp() {
   return { id: `activity-${now.getTime()}-${Math.random().toString(36).slice(2)}`, at: tehranDate(now), time: tehranTime(now), recordedAt: now.getTime() }
 }
 
-export function letterDestination(letter: Letter): string {
-  if (letter.status === "returned") return `برای اصلاح به ${actorName(letter.requesterId)} برگشت.`
+export function letterDestination(letter: Letter, directory = defaultDirectory): string {
+  if (letter.status === "returned") return `برای اصلاح به ${directory.actorName(letter.requesterId)} برگشت.`
   if (letter.status === "rejected") return "نامه با نتیجه رد درخواست بسته شد."
   if (letter.status === "done") return "گردش نامه تمام شد و نامه به بایگانی رفت."
   const step = activeStep(letter)
   if (!step) return ""
   const pending = step.assigneeIds.filter((id) => !step.decisions.some((d) => d.userId === id && d.action !== "note"))
-  return pending.length ? `در انتظار اقدام ${pending.map(actorName).join(" و ")} برای «${step.title}».` : ""
+  return pending.length ? `در انتظار اقدام ${pending.map(directory.actorName).join(" و ")} برای «${step.title}».` : ""
 }
 
 function letterSubject(letter: Letter) {
   return { subject: "letter" as const, subjectId: letter.id, title: letter.title, code: letter.code, companyId: letter.companyId }
 }
 
-export function letterActivity(letter: Letter, actorId: string, action: DecisionAction | "register", before?: Letter): Activity {
+export function letterActivity(letter: Letter, actorId: string, action: DecisionAction | "register", before?: Letter, directory = defaultDirectory): Activity {
   const item = letter.thread.findLast((event) => event.userId === actorId && event.action === action)
   const detail = action === "register" && letter.amount != null ? `مبلغ درخواست ${formatToman(letter.amount)} است.` : item?.text
   const stage = before && action !== "note" ? activeStep(before)?.title : undefined
   return { ...eventStamp(), ...letterSubject(letter), actorId, action: (letter.kind === "incoming" || letter.kind === "correspondence") && action === "approve" ? "respond" : action,
-    stage, detail, outcome: action === "note" ? undefined : letterDestination(letter) }
+    stage, detail, outcome: action === "note" ? undefined : letterDestination(letter, directory) }
 }
 
 // Existing letters have a thread and signer decisions. The same decision often occurs in both.
@@ -89,12 +89,12 @@ export function existingLetterActivity(letters: Letter[]): Activity[] {
   return result.sort((a, b) => compareJalali(a.at, b.at) || (a.time ?? "").localeCompare(b.time ?? ""))
 }
 
-const scopeName = (form: FormTemplate) => form.companyId === "all" ? "همه شرکت‌ها" : companies[form.companyId].name
+const scopeName = (form: FormTemplate, directory: Directory) => form.companyId === "all" ? "همه شرکت‌ها" : directory.companies[form.companyId].name
 
-function formChanges(before: FormTemplate, after: FormTemplate, detailed: boolean) {
+function formChanges(before: FormTemplate, after: FormTemplate, detailed: boolean, directory: Directory) {
   const changes: string[] = []
   if (before.title !== after.title) changes.push(detailed ? `نام فرم از «${before.title}» به «${after.title}» تغییر کرد.` : "نام فرم تغییر کرد.")
-  if (before.companyId !== after.companyId) changes.push(`دامنه استفاده از ${scopeName(before)} به ${scopeName(after)} تغییر کرد.`)
+  if (before.companyId !== after.companyId) changes.push(`دامنه استفاده از ${scopeName(before, directory)} به ${scopeName(after, directory)} تغییر کرد.`)
   const oldFields = new Map(before.fields.map((field) => [field.id, field]))
   const newFields = new Set(after.fields.map((field) => field.id))
   for (const field of after.fields) {
@@ -115,12 +115,12 @@ function formChanges(before: FormTemplate, after: FormTemplate, detailed: boolea
 }
 
 type FormAction = "draft" | "edit" | "publish" | "republish" | "discard" | "remove"
-export function formActivity(action: FormAction, user: User, form: FormTemplate, before?: FormTemplate): Activity {
-  const detail = before && (action === "edit" || action === "republish") ? formChanges(before, form, action === "republish") : undefined
+export function formActivity(action: FormAction, user: User, form: FormTemplate, before?: FormTemplate, directory = defaultDirectory): Activity {
+  const detail = before && (action === "edit" || action === "republish") ? formChanges(before, form, action === "republish", directory) : undefined
   const outcomes: Record<FormAction, string> = {
     draft: "پیش‌نویس برای ادامه ویرایش ذخیره شد.", edit: "تغییرات در پیش‌نویس ذخیره شد.",
-    publish: `کارکنان ${scopeName(form)} می‌توانند فرم را تکمیل کنند. فرم ${toFa(form.fields.length)} پرسش دارد.`,
-    republish: `نسخه جدید برای کارکنان ${scopeName(form)} در دسترس است.`,
+    publish: `کارکنان ${scopeName(form, directory)} می‌توانند فرم را تکمیل کنند. فرم ${toFa(form.fields.length)} پرسش دارد.`,
+    republish: `نسخه جدید برای کارکنان ${scopeName(form, directory)} در دسترس است.`,
     discard: "ویرایش‌های این پیش‌نویس کنار گذاشته شد.", remove: "این فرم از فهرست فرم‌ها برداشته شد.",
   }
   return { ...eventStamp(), subject: "form", subjectId: form.id, title: form.title || "فرم بی‌نام", actorId: user.id, action,
@@ -138,9 +138,9 @@ export function appendActivity(entries: Activity[], entry?: Activity): Activity[
   return [...entries, entry]
 }
 
-export function activityMatches(event: Activity, query: string) {
+export function activityMatches(event: Activity, query: string, directory = defaultDirectory) {
   const normalize = (input: string) => normalizeQuery(input).replaceAll("ي", "ی").replaceAll("ك", "ک").replaceAll("\u200c", " ").toLowerCase()
-  const text = normalize([event.code, event.title, actorName(event.actorId), companies[event.companyId].name,
+  const text = normalize([event.code, event.title, directory.actorName(event.actorId), directory.companies[event.companyId].name,
     actionText[event.action], event.stage, event.detail, event.outcome, formatJalali(event.at)].filter(Boolean).join(" "))
   return normalize(query).split(" ").every((word) => text.includes(word))
 }

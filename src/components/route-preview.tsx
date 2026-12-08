@@ -1,8 +1,9 @@
 import { toFa } from "@/lib/dates"
-import { actorName } from "@/lib/org"
+import { useStore } from "@/lib/store"
 import type { Step } from "@/lib/types"
 
 export function RoutePreview({ steps }: { steps: Step[] }) {
+  const { actorName } = useStore().directory
   if (steps.length === 0) {
     return <p className="text-xs leading-6 text-muted-foreground">برای این مبلغ ایستگاهی نمانده است.</p>
   }

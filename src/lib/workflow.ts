@@ -1,5 +1,5 @@
 import { daysInclusive, formatToman, tehranTime, toFa, type Jalali } from "./dates"
-import { actorName, COMPANY_CEILING, GROUP_CEILING } from "./org"
+import { defaultDirectory } from "./org"
 import type {
   CreatableKind,
   DecisionAction,
@@ -54,17 +54,19 @@ export function canCreate(userId: string, kind: CreatableKind): boolean {
 export function buildSteps(
   kind: CreatableKind,
   requesterId: string,
-  amount?: number
+  amount?: number,
+  directory = defaultDirectory
 ): Step[] {
   if (kind === "leave") {
+    const manager = directory.companyManager.farm
     const steps: Step[] = []
-    if (requesterId === "kamran") {
-      steps.push(makeStep("holding-manager", "تأیید مرخصی مدیر مجتمع", "sequential", ["amirhossein"]))
+    if (requesterId === manager) {
+      steps.push(makeStep("holding-manager", "تأیید مرخصی مدیر مجتمع", "sequential", [directory.companyManager.holding]))
     } else {
       if (requesterId !== "reza") {
         steps.push(makeStep("supervisor", "تأیید سرپرست سالن", "sequential", ["reza"]))
       }
-      steps.push(makeStep("farm-manager", "تأیید مدیر مجتمع", "sequential", ["kamran"]))
+      steps.push(makeStep("farm-manager", "تأیید مدیر مجتمع", "sequential", [manager]))
     }
     steps.push(makeStep("hr-cc", "رونوشت منابع انسانی ستاد", "cc", ["mina"], "done"))
     return steps
@@ -91,7 +93,7 @@ export function buildSteps(
     steps.push(makeStep("nutrition", "بررسی جیره", "sequential", ["elham"]))
   }
   const value = amount ?? 0
-  if (value > COMPANY_CEILING) {
+  if (value > directory.workflow.companyCeiling) {
     steps.push(
       makeStep("holding", "تأیید مالی و بازرگانی ستاد", "parallel", [
         "homayoun",
@@ -101,10 +103,10 @@ export function buildSteps(
   } else {
     steps.push(makeStep("procure", "تأمین داخل شرکت", "sequential", ["kianoush"]))
   }
-  if (value > GROUP_CEILING) {
-    steps.push(makeStep("ceo", "تأیید مدیرعامل هلدینگ", "sequential", ["amirhossein"]))
+  if (value > directory.workflow.groupCeiling) {
+    steps.push(makeStep("ceo", "تأیید مدیرعامل هلدینگ", "sequential", [directory.companyManager.holding]))
   }
-  steps.push(makeStep("mill", "اعلام موجودی کارخانه خوراک", "sequential", ["bahram"]))
+  steps.push(makeStep("mill", "اعلام موجودی کارخانه خوراک", "sequential", [directory.companyManager.feed]))
   steps.push(makeStep("finance-cc", "رونوشت مالی مجتمع", "cc", ["parisa"], "done"))
   return steps
 }
@@ -147,14 +149,10 @@ export function openRoute(steps: Step[], today: Jalali, base: Letter, time?: str
   return activateNext({ ...base, steps: waiting, status: "in_progress" }, today, time)
 }
 
-function names(ids: string[]): string {
-  return ids.map((id) => actorName(id)).join(" و ")
-}
-
-export function outcomeMessage(before: Letter, after: Letter): string {
+export function outcomeMessage(before: Letter, after: Letter, directory = defaultDirectory): string {
   if (after.status === "rejected") return "نامه بسته شد و دلیل رد در سابقه ماند."
   if (after.status === "returned") {
-    return `نامه برای اصلاح به ${actorName(after.requesterId)} برگشت.`
+    return `نامه برای اصلاح به ${directory.actorName(after.requesterId)} برگشت.`
   }
   if (before.status === "returned" && after.status === "in_progress") {
     return "نامه دوباره از ایستگاه اول به جریان افتاد."
@@ -170,7 +168,7 @@ export function outcomeMessage(before: Letter, after: Letter): string {
           (decision.action === "approve" || decision.action === "acknowledge")
       )
   )
-  return `نوبت ${names(pending.length ? pending : active.assigneeIds)} است.`
+  return `نوبت ${(pending.length ? pending : active.assigneeIds).map(directory.actorName).join(" و ")} است.`
 }
 
 function withDecision(letter: Letter, stepIndex: number, userId: string, action: DecisionAction, note: string, today: Jalali, time: string): Letter {
@@ -194,7 +192,8 @@ export function act(
   action: Exclude<DecisionAction, "resubmit">,
   note: string,
   today: Jalali,
-  time = tehranTime()
+  time = tehranTime(),
+  directory = defaultDirectory
 ): Result {
   const trimmed = note.trim()
 
@@ -239,7 +238,7 @@ export function act(
       }
       next = activateNext(next, today, time)
     }
-    return { ok: true, letter: next, message: outcomeMessage(letter, next) }
+    return { ok: true, letter: next, message: outcomeMessage(letter, next, directory) }
   }
 
   if (step.mode === "acknowledge") {
@@ -264,7 +263,7 @@ export function act(
         item.mode === "cc" ? item : { ...item, status: item.status === "done" ? "done" : "waiting" }
       ),
     }
-    return { ok: true, letter: closed, message: outcomeMessage(letter, closed) }
+    return { ok: true, letter: closed, message: outcomeMessage(letter, closed, directory) }
   }
 
   if (action !== "approve") return { ok: false, error: "این اقدام برای نامه تعریف نشده است." }
@@ -286,10 +285,10 @@ export function act(
     }
     next = activateNext(next, today, time)
   }
-  return { ok: true, letter: next, message: outcomeMessage(letter, next) }
+  return { ok: true, letter: next, message: outcomeMessage(letter, next, directory) }
 }
 
-export function resubmit(letter: Letter, userId: string, revision: string | PreparedLetter, today: Jalali): Result {
+export function resubmit(letter: Letter, userId: string, revision: string | PreparedLetter, today: Jalali, directory = defaultDirectory): Result {
   if (letter.status !== "returned" || letter.requesterId !== userId) {
     return { ok: false, error: "فقط ثبت‌کننده می‌تواند نامه برگشتی را دوباره بفرستد." }
   }
@@ -321,10 +320,10 @@ export function resubmit(letter: Letter, userId: string, revision: string | Prep
     },
     today
   )
-  return { ok: true, letter: reopened, message: outcomeMessage(letter, reopened) }
+  return { ok: true, letter: reopened, message: outcomeMessage(letter, reopened, directory) }
 }
 
-export function prepareLetter(draft: Draft, today: Jalali): Result<PreparedLetter> {
+export function prepareLetter(draft: Draft, today: Jalali, directory = defaultDirectory): Result<PreparedLetter> {
   if (!canCreate(draft.requesterId, draft.kind)) {
     return { ok: false, error: "این نوع درخواست از میز شما ثبت نمی‌شود." }
   }
@@ -355,7 +354,7 @@ export function prepareLetter(draft: Draft, today: Jalali): Result<PreparedLette
       priority: count > 3 ? "urgent" : "normal",
       deadline: draft.start,
       createdAt: today,
-      steps: buildSteps("leave", draft.requesterId),
+      steps: buildSteps("leave", draft.requesterId, undefined, directory),
     }
     return { ok: true, letter, message: "مرخصی ثبت شد و به ایستگاه اول رفت." }
   }
@@ -369,9 +368,9 @@ export function prepareLetter(draft: Draft, today: Jalali): Result<PreparedLette
       "با سلام",
       `درخواست تأمین ${draft.tons} تن دان به مبلغ برآوردی ${formatToman(draft.amount)} ثبت می‌شود.`,
       draft.note.trim(),
-      draft.amount > GROUP_CEILING
+      draft.amount > directory.workflow.groupCeiling
         ? "مبلغ از سقف گروه بالاتر است و پس از ستاد به مدیرعامل می‌رسد."
-        : draft.amount > COMPANY_CEILING
+        : draft.amount > directory.workflow.companyCeiling
           ? "مبلغ از سقف شرکت بالاتر است و هم‌زمان به مالی و بازرگانی ستاد می‌رود."
           : "مبلغ در سقف اختیار شرکت است.",
     ].join("\n")
@@ -382,12 +381,12 @@ export function prepareLetter(draft: Draft, today: Jalali): Result<PreparedLette
       body,
       companyId: "farm",
       requesterId: draft.requesterId,
-      priority: draft.amount > COMPANY_CEILING ? "urgent" : "normal",
+      priority: draft.amount > directory.workflow.companyCeiling ? "urgent" : "normal",
       deadline: draft.needed,
       createdAt: today,
       amount: draft.amount,
       quantity: `${draft.tons} تن`,
-      steps: buildSteps("feed", draft.requesterId, draft.amount),
+      steps: buildSteps("feed", draft.requesterId, draft.amount, directory),
     }
     return { ok: true, letter, message: "درخواست دان ثبت شد." }
   }
@@ -416,7 +415,7 @@ export function prepareLetter(draft: Draft, today: Jalali): Result<PreparedLette
     createdAt: today,
     amount: draft.amount,
     quantity: `${draft.doses.toLocaleString("en-US")} دز`,
-    steps: buildSteps("vaccine", draft.requesterId, draft.amount),
+    steps: buildSteps("vaccine", draft.requesterId, draft.amount, directory),
   }
   return {
     ok: true,

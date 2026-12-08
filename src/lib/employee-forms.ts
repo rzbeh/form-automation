@@ -1,6 +1,6 @@
 import { day, fromFaDigits, parseAmount, TODAY } from "./dates"
 import { canFileForm, prepareTemplate } from "./forms"
-import { companies, userById, type User } from "./org"
+import { defaultDirectory, type Directory, type User } from "./org"
 import type { CreatableKind, FormField, FormTemplate, Letter, PreparedLetter } from "./types"
 import { canCreate, makeStep, prepareLetter, type Result } from "./workflow"
 
@@ -39,7 +39,7 @@ const amount: RequestField = { variable: "amount", label: "مبلغ برآورد
 const needed: RequestField = { variable: "needed", label: "تاریخ مورد نیاز", type: "date", required: true }
 const note: RequestField = { variable: "note", label: "شرح نیاز", type: "textarea", required: true, minLength: 8 }
 
-const standardForms: (FormChoice & { kind: CreatableKind })[] = [
+export const standardForms: (FormChoice & { kind: CreatableKind })[] = [
   {
     kind: "leave",
     title: "درخواست مرخصی",
@@ -83,9 +83,9 @@ export function templateChoice(template: FormTemplate): EmployeeForm {
   }
 }
 
-export function availableForms(user: User, templates: FormTemplate[]): EmployeeForm[] {
+export function availableForms(user: User, templates: FormTemplate[], directory = defaultDirectory): EmployeeForm[] {
   const custom = templates.filter((form) => canFileForm(form, user)).map(templateChoice)
-  return [...standardForms.filter((form) => canCreate(user.id, form.kind)), ...custom]
+  return [...standardForms.filter((form) => canCreate(user.id, form.kind) && !directory.workflow.hiddenForms.includes(form.kind)), ...custom]
 }
 
 export function formHref(form: EmployeeForm) {
@@ -154,15 +154,15 @@ export function revisionForm(letter: Letter, user: User, templates: FormTemplate
   return { form, values }
 }
 
-export function prepareRequest(form: EmployeeForm, user: User, values: Record<string, string>, today = TODAY) {
-  const result = prepareFromFields(form, user, values, today)
+export function prepareRequest(form: EmployeeForm, user: User, values: Record<string, string>, today = TODAY, directory = defaultDirectory) {
+  const result = prepareFromFields(form, user, values, today, directory)
   if (result.ok) result.letter.requestValues = { ...values }
   return result
 }
 
-function prepareFromFields(form: EmployeeForm, user: User, values: Record<string, string>, today: typeof TODAY): Result<PreparedLetter> {
+function prepareFromFields(form: EmployeeForm, user: User, values: Record<string, string>, today: typeof TODAY, directory: Directory): Result<PreparedLetter> {
   if (form.kind === "correspondence") {
-    const recipient = userById(values.recipient)
+    const recipient = directory.userById(values.recipient)
     if (!recipient || recipient.companyId !== values.company || recipient.id === user.id) {
       return { ok: false, error: "گیرنده‌ای از شرکت انتخاب‌شده تعیین کنید." }
     }
@@ -174,12 +174,12 @@ function prepareFromFields(form: EmployeeForm, user: User, values: Record<string
     }
     return { ok: true, message: "نامه آماده ارسال است.", letter: {
       kind: "correspondence", title, body, requesterId: user.id, companyId: user.companyId,
-      summary: companies[recipient.companyId].name + " · " + recipient.name,
+      summary: directory.companies[recipient.companyId].name + " · " + recipient.name,
       createdAt: today, deadline: day(due), priority: "normal",
       steps: [makeStep("recipient", "بررسی نامه", "sequential", [recipient.id])],
     } }
   }
-  if (form.kind === "custom") return prepareTemplate(form.template, user.id, values, today)
+  if (form.kind === "custom") return prepareTemplate(form.template, user.id, values, today, directory, user.companyId)
   if (form.kind === "leave") {
     return prepareLetter({
       kind: "leave",
@@ -189,7 +189,7 @@ function prepareFromFields(form: EmployeeForm, user: User, values: Record<string
       leaveType: values.leaveType ?? "",
       cover: values.cover ?? "",
       reason: values.reason ?? "",
-    }, today)
+    }, today, directory)
   }
   const purchase = {
     requesterId: user.id,
@@ -198,12 +198,12 @@ function prepareFromFields(form: EmployeeForm, user: User, values: Record<string
     note: values.note ?? "",
   }
   if (form.kind === "feed") {
-    return prepareLetter({ ...purchase, kind: "feed", tons: parseAmount(values.tons ?? "", true) ?? 0 }, today)
+    return prepareLetter({ ...purchase, kind: "feed", tons: parseAmount(values.tons ?? "", true) ?? 0 }, today, directory)
   }
   return prepareLetter({
     ...purchase,
     kind: "vaccine",
     vaccineName: values.vaccineName?.trim() ?? "",
     doses: parseAmount(values.doses ?? "") ?? 0,
-  }, today)
+  }, today, directory)
 }

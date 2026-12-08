@@ -30,7 +30,7 @@ import {
   unusedFields,
   validateForm,
 } from "@/lib/forms"
-import { actorName, companies, companyOrder, userById } from "@/lib/org"
+import type { Directory } from "@/lib/org"
 import { useStore } from "@/lib/store"
 import type { FieldType, FormField, FormTemplate, RouteKind, RouteRule, RouteWhen } from "@/lib/types"
 
@@ -48,12 +48,12 @@ export function FormEditor({ id }: { id: string }) {
   const store = useStore()
   const user = store.currentUser
   const published = store.forms.find((item) => item.id === id)
-  const draft = store.formDrafts.find((item) => item.id === id && canEditForm(user, item))
+  const draft = store.formDrafts.find((item) => item.id === id && canEditForm(user, item, store.directory))
   const form = draft ?? published
-  if (form && canEditForm(user, form)) {
+  if (form && canEditForm(user, form, store.directory)) {
     return <GuidedForm key={`${user.id}/${id}`} form={form} advanced={(panel) => <TemplateEditor form={form} initialPanel={panel} />} />
   }
-  if (form && canFileForm(form, user) && !validateForm(form)) {
+  if (form && canFileForm(form, user) && !validateForm(form, store.directory)) {
     return <RequestEditor key={`${user.id}/${id}`} form={templateChoice(form)} />
   }
   return (
@@ -75,14 +75,15 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [previewId, setPreviewId] = useState("")
   const [panel, setPanel] = useState(initialPanel)
-  const holding = user.companyId === "holding"
+  const { actorName, companies, companyOrder, roles } = store.directory
+  const holding = user.companyId === "holding" || store.directory.hasPermission(user, "admin")
   const pool = store.users.filter((item) => form.companyId === "all" || item.companyId === form.companyId)
   const person = pool.some((item) => item.id === user.id) ? user.id : (pool[0]?.id ?? user.id)
   const requester = pool.some((item) => item.id === previewId) ? previewId : person
   const hasAmount = form.fields.some((field) => field.type === "amount")
-  const steps = stepsForForm(form, requester, hasAmount ? amount : null)
+  const steps = stepsForForm(form, requester, hasAmount ? amount : null, store.directory)
   const rules = rulesForForm(form)
-  const problem = validateForm(form)
+  const problem = validateForm(form, store.directory)
   const unused = unusedFields(form)
   const scope = form.companyId === "all" ? "همه شرکت‌ها" : companies[form.companyId].name
 
@@ -134,6 +135,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
       "holding-pair": "تأیید مالی و بازرگانی ستاد",
       ceo: "تأیید مدیرعامل هلدینگ",
       person: "ارجاع به شخص",
+      role: "تأیید بر اساس نقش",
     }
     const rule: RouteRule = {
       id: `r-${stamp()}`,
@@ -143,6 +145,10 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
       userId: kind === "person" ? "mina" : undefined,
     }
     save({ ...form, route: [...rules, rule] })
+  }
+
+  function updateRule(id: string, patch: Partial<RouteRule>) {
+    save({ ...form, route: rules.map((rule) => rule.id === id ? { ...rule, ...patch } : rule) })
   }
 
   function moveRule(index: number, direction: -1 | 1) {
@@ -155,7 +161,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
     save({ ...form, route: next })
   }
 
-  const sample = sampleValues(form, requester, amount)
+  const sample = sampleValues(form, requester, amount, store.directory)
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
@@ -425,6 +431,26 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
                       </Select>
                     </Field>
                   </div>
+                ) : rule.kind === "role" ? (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="grid gap-1 text-xs">نقش امضاکننده
+                      <select aria-label="نقش امضاکننده" className="h-10 rounded-lg border bg-white px-2" value={rule.roleId ?? ""} onChange={(event) => updateRule(rule.id, { roleId: event.target.value })}>
+                        <option value="">انتخاب نقش</option>
+                        {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="grid gap-1 text-xs">واحد امضاکننده
+                      <select aria-label="واحد امضاکننده" className="h-10 rounded-lg border bg-white px-2" value={rule.companyId ?? ""} onChange={(event) => updateRule(rule.id, { companyId: event.target.value || undefined })}>
+                        <option value="">واحد ثبت‌کننده</option>
+                        {companyOrder.map((id) => <option key={id} value={id}>{companies[id].name}</option>)}
+                      </select>
+                    </label>
+                    {hasAmount && <label className="grid gap-1 text-xs">زمان ارجاع
+                      <select aria-label="زمان ارجاع" className="h-10 rounded-lg border bg-white px-2" value={rule.when} onChange={(event) => updateRule(rule.id, { when: event.target.value as RouteWhen })}>
+                        {(["always", "above-company", "above-group"] as const).map((when) => <option key={when} value={when}>{whenLabel(when)}</option>)}
+                      </select>
+                    </label>}
+                  </div>
                 ) : (
                   <p className="mt-2 text-[11px] text-muted-foreground">{ruleKindLabel(rule.kind)}</p>
                 )}
@@ -437,6 +463,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
             <Mini onClick={() => addRule("holding-pair", "above-company")}>ستاد بالای سقف شرکت</Mini>
             <Mini onClick={() => addRule("ceo", "above-group")}>مدیرعامل بالای سقف گروه</Mini>
             <Mini onClick={() => addRule("person", "always")}>افزودن امضاکننده</Mini>
+            <Mini onClick={() => addRule("role", "always")}>افزودن نقش امضاکننده</Mini>
           </div>
         </section>
       </section>
@@ -493,7 +520,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
   )
 }
 
-function sampleValues(form: FormTemplate, requesterId: string, amount: number): Record<string, string> {
+function sampleValues(form: FormTemplate, requesterId: string, amount: number, { userById, companies }: Directory): Record<string, string> {
   const requester = userById(requesterId)
   const values: Record<string, string> = {
     نام: requester?.name ?? "",
@@ -520,8 +547,8 @@ function whenLabel(when: RouteWhen): string {
 function ruleKindLabel(kind: RouteKind): string {
   if (kind === "supervisor") return "سرپرست سالن مجتمع، اگر ثبت‌کننده خودش سرپرست یا مدیر نباشد."
   if (kind === "company-manager") return "مدیر همان شرکت."
-  if (kind === "holding-pair") return "همایون راد و شهرام نیک‌پور، هر دو."
-  if (kind === "ceo") return "امیرحسین نامی."
+  if (kind === "holding-pair") return "تأیید موازی مالی و بازرگانی ستاد."
+  if (kind === "ceo") return "مدیر فعلی ستاد هلدینگ."
   return "یک شخص مشخص."
 }
 

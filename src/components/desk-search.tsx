@@ -4,17 +4,16 @@ import { ArrowUpLeft, Search, X } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { recordHref } from "@/lib/record-href"
-import { actorName } from "@/lib/org"
 import { hasReachedDesk, matchesQuery, sortByUrgency } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
 
 export function DeskSearch() {
-  const { letters, currentUser, search, setSearch } = useStore()
+  const { directory, letters, currentUser, search, setSearch } = useStore()
   const [focused, setFocused] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const open = focused && Boolean(search.trim())
   const results = open ? sortByUrgency(letters.filter((letter) =>
-    hasReachedDesk(letter, currentUser.id) && matchesQuery(letter, search)
+    hasReachedDesk(letter, currentUser.id) && matchesQuery(letter, search, directory)
   )).slice(0, 6) : []
 
   useEffect(() => {
@@ -41,7 +40,7 @@ export function DeskSearch() {
       {open && <div className="search-results">
         {results.length ? results.map((letter) => (
           <Link key={letter.id} href={recordHref("letters", letter.id)} onClick={() => { setFocused(false); setSearch("") }}>
-            <span><strong>{letter.title}</strong><small>{actorName(letter.requesterId)} · <bdi>{letter.code}</bdi></small></span>
+            <span><strong>{letter.title}</strong><small>{directory.actorName(letter.requesterId)} · <bdi>{letter.code}</bdi></small></span>
             <ArrowUpLeft size={15} />
           </Link>
         )) : <p>نامه‌ای با این مشخصات در میز شما پیدا نشد.</p>}

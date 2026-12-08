@@ -11,7 +11,6 @@ import { PriorityChip } from "@/components/chips"
 import { Avatar } from "@/components/person"
 import { recordHref } from "@/lib/record-href"
 import { formatJalali, formatToman, monthName, TODAY, toFa, weekdayIndex } from "@/lib/dates"
-import { actorName, companies } from "@/lib/org"
 import { activeStep, hasReachedDesk, isActionable, isOverdue, matchesQuery, onDesk, progressOf, sortByUrgency, waitingAhead } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
 import type { Letter, RangeKey } from "@/lib/types"
@@ -23,19 +22,19 @@ const weekdays = ["ش", "ی", "د", "س", "چ", "پ", "ج"]
 const weekdayNames = ["شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"]
 
 export function DashboardView() {
-  const { currentUser: user, letters, search, range, setRange, setCartableTab, ceoDemo, exitCeoDemo } = useStore()
+  const { directory, currentUser: user, letters, search, range, setRange, setCartableTab, ceoDemo, exitCeoDemo } = useStore()
   const personal = letters.filter((letter) => hasReachedDesk(letter, user.id))
-  const visible = sortByUrgency(personal.filter((letter) => matchesQuery(letter, search) && onDesk(letter, user.id, range)))
+  const visible = sortByUrgency(personal.filter((letter) => matchesQuery(letter, search, directory) && onDesk(letter, user.id, range)))
   const pending = visible.filter((letter) => isActionable(letter, user.id))
   const circulating = visible.filter(letter => letter.status === "in_progress").length
   const moving = visible.filter((letter) => letter.status === "in_progress" && !isActionable(letter, user.id))
   const archived = visible.filter((letter) => letter.status === "done" || letter.status === "rejected")
   const rest = visible.filter((letter) => !pending.includes(letter) && !archived.includes(letter))
   const ordered = [...pending, ...rest, ...archived]
-  const upcoming = waitingAhead(letters, user.id).find((letter) => matchesQuery(letter, search))
+  const upcoming = waitingAhead(letters, user.id).find((letter) => matchesQuery(letter, search, directory))
   const focus = pending[0] ?? moving[0]
   const decision = user.id === "amirhossein" ? pending.find((letter) => letter.kind === "feed" && letter.amount != null) : undefined
-  const queue = personal.filter((letter) => letter.status === "in_progress" && matchesQuery(letter, search))
+  const queue = personal.filter((letter) => letter.status === "in_progress" && matchesQuery(letter, search, directory))
 
   return (
     <div className="dashboard">
@@ -56,7 +55,7 @@ export function DashboardView() {
       <div className="desk-overview">
         <section className="compose-card" aria-labelledby="desk-company">
           <div className="compose-content">
-            <h2 id="desk-company">{companies[user.companyId].full}</h2>
+            <h2 id="desk-company">{directory.companies[user.companyId].full}</h2>
             <p>{user.name} · {user.title}</p>
             <nav className="desk-shortcuts" aria-label="کارهای روزانه">
               <Link href="/letters/new?kind=correspondence"><MailPlus size={17} />نامه جدید</Link>
@@ -178,6 +177,7 @@ function FocusLetter({ letter, pending }: { letter: Letter; pending: boolean }) 
 }
 
 function Lane({ title, tone, letters }: { title: string; tone: string; letters: Letter[] }) {
+  const { actorName } = useStore().directory
   return <section className={`desk-lane tone-${tone}`}>
     <header><i /><h3>{title}</h3><span>{toFa(letters.length)}</span></header>
     {letters.length ? letters.slice(0, 3).map((letter) => (

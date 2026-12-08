@@ -6,7 +6,7 @@ import { LetterDocument } from "@/components/letter-document"
 import { RequestSteps } from "@/components/forms-view"
 import { RoutePreview } from "@/components/route-preview"
 import { formatToman } from "@/lib/dates"
-import { actorName } from "@/lib/org"
+import { useStore } from "@/lib/store"
 import type { Attachment, PreparedLetter } from "@/lib/types"
 
 type Props = {
@@ -19,6 +19,7 @@ type Props = {
 }
 
 export function RequestReview({ letter, originalCode, original, attachments, onEdit, onSend }: Props) {
+  const { actorName } = useStore().directory
   const title = useRef<HTMLHeadingElement>(null)
   const sent = useRef(false)
   const [sending, setSending] = useState(false)

@@ -8,7 +8,6 @@ import Link from "next/link"
 import { toFa } from "@/lib/dates"
 import { availableForms, formHref, type EmployeeForm } from "@/lib/employee-forms"
 import { canBuildForms } from "@/lib/forms"
-import { companies } from "@/lib/org"
 import { useStore } from "@/lib/store"
 
 const steps = ["انتخاب فرم", "تکمیل اطلاعات", "بازبینی و ارسال"]
@@ -36,14 +35,14 @@ export function FormIcon({ kind }: { kind: EmployeeForm["kind"] }) {
 export function FormsView({ choosing = false }: { choosing?: boolean }) {
   const store = useStore()
   const user = store.currentUser
-  const forms = availableForms(user, store.forms)
-  const manages = !choosing && canBuildForms(user.id)
+  const forms = availableForms(user, store.forms, store.directory)
+  const manages = !choosing && canBuildForms(user.id, store.directory)
 
   return (
     <div className="request-workspace">
       <header className="request-heading manager-heading">
         <div>
-          <p>{user.name} · {companies[user.companyId].name}</p>
+          <p>{user.name} · {store.directory.companies[user.companyId].name}</p>
           <h1>{choosing ? "درخواست جدید" : "فرم‌های من"}</h1>
         </div>
         {manages && <Link className="primary-action" href="/forms/builder"><PanelsTopLeft size={17} />فرم‌ساز</Link>}

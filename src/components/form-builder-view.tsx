@@ -7,7 +7,6 @@ import { useState } from "react"
 import { toFa } from "@/lib/dates"
 import { blankForm, copyForm } from "@/lib/form-builder"
 import { canBuildForms, canEditForm } from "@/lib/forms"
-import { companies } from "@/lib/org"
 import { recordHref } from "@/lib/record-href"
 import { useStore } from "@/lib/store"
 import type { FormTemplate } from "@/lib/types"
@@ -18,12 +17,12 @@ export function FormBuilderView() {
   const [discardId, setDiscardId] = useState("")
   const user = store.currentUser
   if (!store.hydrated) return null
-  if (!canBuildForms(user.id)) return <div className="surface empty-state">
+  if (!canBuildForms(user.id, store.directory)) return <div className="surface empty-state">
     <h1>دسترسی ساخت فرم برای این نقش فعال نیست</h1>
     <Link href="/forms" className="quiet-link">فرم‌های من</Link>
   </div>
-  const drafts = store.formDrafts.filter((form) => canEditForm(user, form))
-  const editable = store.forms.filter((form) => canEditForm(user, form))
+  const drafts = store.formDrafts.filter((form) => canEditForm(user, form, store.directory))
+  const editable = store.forms.filter((form) => canEditForm(user, form, store.directory))
 
   function openDraft(draft: FormTemplate) {
     store.saveDraft(draft)
@@ -33,7 +32,7 @@ export function FormBuilderView() {
   return (
     <div className="request-workspace">
       <header className="request-heading manager-heading">
-        <div><p>{companies[user.companyId].name}</p><h1>فرم‌ساز</h1></div>
+        <div><p>{store.directory.companies[user.companyId].name}</p><h1>فرم‌ساز</h1></div>
         <Link className="quiet-link" href="/forms">فرم‌های قابل ارسال<ChevronLeft size={15} /></Link>
       </header>
       <section className="surface form-catalog">
@@ -66,7 +65,7 @@ export function FormBuilderView() {
         {!editable.length && <p className="builder-hint">هنوز فرمی منتشر نشده است.</p>}
         {editable.map((form) => (
           <div key={form.id} className="managed-row">
-            <div><strong>{form.title}</strong><small>{form.companyId === "all" ? "همه شرکت‌ها" : companies[form.companyId].name}</small></div>
+            <div><strong>{form.title}</strong><small>{form.companyId === "all" ? "همه شرکت‌ها" : store.directory.companies[form.companyId].name}</small></div>
             {!drafts.some((item) => item.id === form.id) && <Link className="quiet-link" aria-label={`ویرایش ${form.title}`} href={recordHref("forms", form.id)}><FilePenLine size={15} />ویرایش</Link>}
             <button className="quiet-link" type="button" aria-label={`ساخت فرم مشابه ${form.title}`} onClick={() => openDraft(copyForm(form, user))}><CopyPlus size={15} />ساخت فرم مشابه</button>
           </div>

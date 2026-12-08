@@ -14,6 +14,7 @@ import {
   PanelRightOpen,
   PenLine,
   RotateCcw,
+  Settings2,
   UserRound,
 } from "lucide-react"
 import Link from "next/link"
@@ -42,6 +43,7 @@ import {
 import { recordHref } from "@/lib/record-href"
 import { DeskSearch } from "@/components/desk-search"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { canSeeActivity } from "@/lib/activity"
 import { canBuildForms } from "@/lib/forms"
 import { toggleSidebar, useSidebarMode } from "@/lib/sidebar"
 import {
@@ -52,7 +54,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { toFa } from "@/lib/dates"
-import { companies, companyOrder, managesCompany } from "@/lib/org"
 import { isActionable } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
 
@@ -62,12 +63,14 @@ const nav = [
   { href: "/letters/new", label: "نامه و فرم جدید", short: "ثبت جدید", icon: PenLine, tab: null },
   { href: "/forms", label: "فرم‌های من", short: "فرم‌ها", icon: Blocks, tab: null },
   { href: "/cartable", label: "بایگانی", short: "بایگانی", icon: Archive, tab: "archive" as const },
+  { href: "/admin", label: "بک‌آفیس", short: "مدیریت", icon: Settings2, tab: null },
   { href: "/activity", label: "گزارش فعالیت‌ها", short: "گزارش", icon: History, tab: null },
 ]
 
 export function Shell({ children }: { children: ReactNode }) {
   const router = useRouter()
   const store = useStore()
+  const { companies, companyOrder } = store.directory
   const sidebar = useSidebarMode()
   const compact = sidebar === "compact"
   const toggleLabel = compact ? "باز کردن منوی کناری" : "جمع کردن منوی کناری"
@@ -241,12 +244,16 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function DeskLinks({ main, compact }: { main: RefObject<HTMLElement | null>; compact: boolean }) {
   const pathname = usePathname().replace(/\/$/, "") || "/"
-  const { cartableTab, setCartableTab, currentUser } = useStore()
+  const { cartableTab, setCartableTab, currentUser, directory } = useStore()
   useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [main, pathname])
 
-  return nav.filter((item) => item.href !== "/activity" || managesCompany(currentUser)).map((item) => {
+  return nav.filter((item) => {
+    if (item.href === "/admin") return directory.hasPermission(currentUser, "admin")
+    if (item.href === "/activity") return canSeeActivity(currentUser, currentUser.companyId, directory)
+    return true
+  }).map((item) => {
     const Icon = item.icon
-    const builder = item.href === "/forms" && canBuildForms(currentUser.id)
+    const builder = item.href === "/forms" && canBuildForms(currentUser.id, directory)
     const label = builder ? "فرم‌ساز" : item.label
     const link = (
       <Link key={item.href + label} href={builder ? "/forms/builder" : item.href} className="rail-link" aria-label={label}

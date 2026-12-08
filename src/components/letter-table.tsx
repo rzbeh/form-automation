@@ -7,7 +7,7 @@ import type { ReactNode } from "react"
 import { PriorityChip, ProgressMeter, StatusChip } from "@/components/chips"
 import { recordHref } from "@/lib/record-href"
 import { formatJalali } from "@/lib/dates"
-import { actorName, companies } from "@/lib/org"
+import { useStore } from "@/lib/store"
 import { isOverdue, progressOf } from "@/lib/selectors"
 import type { Letter, LetterKind } from "@/lib/types"
 
@@ -22,6 +22,7 @@ const symbols: Record<LetterKind, { icon: LucideIcon; tone: string }> = {
 }
 
 function Subject({ letter }: { letter: Letter }) {
+  const { actorName, companies } = useStore().directory
   const { icon: Icon, tone } = symbols[letter.kind]
   return <span className="letter-subject">
     <span className={`letter-symbol tone-${tone}`}><Icon size={16} /></span>

@@ -1,5 +1,5 @@
 import { kindLabel } from "./labels"
-import { actorName, companies } from "./org"
+import { defaultDirectory } from "./org"
 import type { Letter } from "./types"
 
 export function letterKindName(letter: Letter): string {
@@ -7,10 +7,10 @@ export function letterKindName(letter: Letter): string {
   return kindLabel[letter.kind]
 }
 
-export function letterIdentity(letter: Letter): { company: string; person: string; kind: string } {
+export function letterIdentity(letter: Letter, directory = defaultDirectory): { company: string; person: string; kind: string } {
   return {
-    company: companies[letter.companyId].name,
-    person: actorName(letter.requesterId),
+    company: directory.companies[letter.companyId].name,
+    person: directory.actorName(letter.requesterId),
     kind: letterKindName(letter),
   }
 }
