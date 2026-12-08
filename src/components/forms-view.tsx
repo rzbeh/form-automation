@@ -1,17 +1,13 @@
 "use client"
 
 import {
-  BriefcaseBusiness, Check, ChevronLeft, ClipboardList, CopyPlus, FilePenLine,
-  FolderOpen, Mail, Plus, Settings2, Syringe, Wheat,
+  BriefcaseBusiness, Check, ChevronLeft, ClipboardList,
+  FolderOpen, Mail, PanelsTopLeft, Syringe, Wheat,
 } from "lucide-react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { useState } from "react"
-import { recordHref } from "@/lib/record-href"
 import { toFa } from "@/lib/dates"
 import { availableForms, formHref, type EmployeeForm } from "@/lib/employee-forms"
-import { copyForm } from "@/lib/form-builder"
-import { canBuildForms, canEditForm } from "@/lib/forms"
+import { canBuildForms } from "@/lib/forms"
 import { companies } from "@/lib/org"
 import { useStore } from "@/lib/store"
 
@@ -39,13 +35,9 @@ export function FormIcon({ kind }: { kind: EmployeeForm["kind"] }) {
 
 export function FormsView({ choosing = false }: { choosing?: boolean }) {
   const store = useStore()
-  const router = useRouter()
-  const [discardId, setDiscardId] = useState("")
   const user = store.currentUser
   const forms = availableForms(user, store.forms)
   const manages = !choosing && canBuildForms(user.id)
-  const drafts = store.formDrafts.filter((form) => canEditForm(user, form))
-  const editable = store.forms.filter((form) => canEditForm(user, form))
 
   return (
     <div className="request-workspace">
@@ -54,7 +46,7 @@ export function FormsView({ choosing = false }: { choosing?: boolean }) {
           <p>{user.name} · {companies[user.companyId].name}</p>
           <h1>{choosing ? "درخواست جدید" : "فرم‌های من"}</h1>
         </div>
-        {manages && <Link className="primary-action" href="/forms/new"><Plus size={17} />ساخت فرم جدید</Link>}
+        {manages && <Link className="primary-action" href="/forms/builder"><PanelsTopLeft size={17} />فرم‌ساز</Link>}
       </header>
       {choosing && <RequestSteps current={1} />}
       <section className="surface form-catalog">
@@ -71,32 +63,6 @@ export function FormsView({ choosing = false }: { choosing?: boolean }) {
         </div>
         {!forms.length && <p className="empty-state"><FolderOpen />فرمی برای شما در دسترس نیست.</p>}
       </section>
-      {manages && (
-        <section className="surface builder-panel">
-          <h2><Settings2 size={18} />مدیریت فرم‌ها</h2>
-          {drafts.map((draft) => (
-            <div key={draft.id} className="managed-row">
-              <div><strong>{draft.title || "فرم بی‌نام"}</strong><small>پیش‌نویس</small></div>
-              <Link className="quiet-link" href={recordHref("forms", draft.id)}>ادامه ویرایش<ChevronLeft size={15} /></Link>
-              {discardId === draft.id ? <>
-                <button type="button" className="quiet-link" onClick={() => setDiscardId("")}>انصراف</button>
-                <button type="button" className="quiet-link" onClick={() => { store.discardDraft(draft.id); setDiscardId("") }}>بله، پیش‌نویس حذف شود</button>
-              </> : <button type="button" className="quiet-link" onClick={() => setDiscardId(draft.id)}>حذف پیش‌نویس</button>}
-            </div>
-          ))}
-          {editable.map((form) => (
-            <div key={form.id} className="managed-row">
-              <div><strong>{form.title}</strong><small>منتشرشده</small></div>
-              {!drafts.some((item) => item.id === form.id) && <Link className="quiet-link" aria-label={`ویرایش ${form.title}`} href={recordHref("forms", form.id)}><FilePenLine size={15} />ویرایش</Link>}
-              <button className="quiet-link" type="button" aria-label={`ساخت فرم مشابه ${form.title}`} onClick={() => {
-                const draft = copyForm(form, user)
-                store.saveDraft(draft)
-                router.push(recordHref("forms", draft.id))
-              }}><CopyPlus size={15} />ساخت فرم مشابه</button>
-            </div>
-          ))}
-        </section>
-      )}
     </div>
   )
 }

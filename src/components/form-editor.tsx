@@ -3,11 +3,12 @@
 import { ArrowRight, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useRef, useState, type ReactNode } from "react"
+import { useId, useRef, useState, type ReactNode } from "react"
 import { RoutePreview } from "@/components/route-preview"
 import { RequestEditor } from "@/components/new-letter-view"
 import { GuidedForm } from "@/components/guided-form"
 import { useAddedQuestionFocus } from "@/components/use-added-question-focus"
+import { fieldTypes } from "@/lib/form-builder"
 import { templateChoice } from "@/lib/employee-forms"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -32,15 +33,6 @@ import {
 import { actorName, companies, userById } from "@/lib/org"
 import { useStore } from "@/lib/store"
 import type { CompanyId, FieldType, FormField, FormTemplate, RouteKind, RouteRule, RouteWhen } from "@/lib/types"
-
-const fieldTypes: { id: FieldType; label: string }[] = [
-  { id: "text", label: "متن کوتاه" },
-  { id: "textarea", label: "شرح" },
-  { id: "number", label: "عدد" },
-  { id: "amount", label: "مبلغ" },
-  { id: "date", label: "روز آذر" },
-  { id: "select", label: "فهرست" },
-]
 
 const presets = [
   { amount: 145_000_000, label: "۱۴۵ میلیون" },
@@ -85,6 +77,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
   const store = useStore()
   const user = store.currentUser
   const router = useRouter()
+  const editorId = useId()
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   const { focusAfterAdd, questionRef } = useAddedQuestionFocus()
   const [amount, setAmount] = useState(145_000_000)
@@ -176,9 +169,9 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
       <section className="surface p-5 md:p-6">
-        <Link href="/forms" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+        <Link href="/forms/builder" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <ArrowRight className="size-3.5" />
-          فرم‌های من
+          فرم‌ساز
         </Link>
         <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -198,7 +191,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
                   className="rounded-xl"
                   onClick={() => {
                     store.removeForm(form.id)
-                    router.push("/forms")
+                    router.push("/forms/builder")
                   }}
                 >
                   حذف شود
@@ -267,7 +260,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
             {form.fields.map((field) => (
               <div key={field.id} ref={questionRef} data-question-id={field.id} className="rounded-2xl bg-muted p-3 ring-1 ring-black/5">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <label htmlFor={`question-title-${field.id}`} className="text-sm font-medium">عنوان</label>
+                  <label htmlFor={`${editorId}-title-${field.id}`} className="text-sm font-medium">عنوان</label>
                   <button
                     type="button"
                     className="field-delete"
@@ -278,7 +271,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
                   </button>
                 </div>
                 <Input
-                  id={`question-title-${field.id}`}
+                  id={`${editorId}-title-${field.id}`}
                   value={field.label}
                   onChange={(event) => updateField(field.id, { label: event.target.value })}
                   className="h-10 w-full rounded-xl bg-white"

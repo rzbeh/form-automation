@@ -27,7 +27,7 @@ export function FormStarter() {
   return (
     <div className="request-workspace">
       <header className="request-heading">
-        <Link href="/forms"><ArrowRight size={14} />فرم‌های من</Link>
+        <Link href="/forms/builder"><ArrowRight size={14} />فرم‌ساز</Link>
         <h1>ساخت فرم جدید</h1>
       </header>
       <RequestSteps current={1} labels={builderSteps} label="مراحل ساخت فرم" />

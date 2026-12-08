@@ -3,7 +3,7 @@ import test from "node:test"
 import { TODAY } from "./dates"
 import { fileTemplate, initialForms, prepareTemplate, renderTemplate, rulesForForm, stepsForForm, validateForm } from "./forms"
 import { correspondenceForm, availableForms, inputErrors, prepareRequest, revisionForm } from "./employee-forms"
-import { addSuggestedField, adoptSeedPolicy, copyForm, exampleValues, removeSuggestedField, startFromPreset, starters, suggestedFields } from "./form-builder"
+import { addSuggestedField, addWrittenQuestion, adoptSeedPolicy, blankForm, copyForm, exampleValues, removeSuggestedField, startFromPreset, starters, suggestedFields } from "./form-builder"
 import { userById } from "./org"
 import { isActionable } from "./selectors"
 import { act, registerLetter, resubmit } from "./workflow"
@@ -121,6 +121,28 @@ test("each starter produces a ready-to-preview draft for the manager's company",
       assert.ok(prepareTemplate(form, manager.id, exampleValues(form, 145_000_000), TODAY).ok)
     }
   }
+})
+
+test("a blank company form becomes a request with the manager's questions and signers", () => {
+  const draft = { ...blankForm(userById("bahram")!), title: "درخواست انتقال تجهیزات" }
+  assert.ok(validateForm(draft))
+  const question = { label: "محل تحویل", type: "select" as const, required: true, options: ["انبار", " انبار "] }
+  assert.equal(addWrittenQuestion(draft, question), draft)
+  const location = addWrittenQuestion(draft, { ...question, options: [...question.options, "خط تولید"] })
+  const form = addWrittenQuestion(location, { label: "توضیحات", type: "textarea", required: false, options: [] })
+  form.policy = undefined
+  form.route = [{ id: "destination", kind: "person", when: "always", title: "امضای کشتارگاه", userId: "javad" }]
+  assert.equal(validateForm(form), null)
+  const employee = userById("feed-office")!
+  const choice = availableForms(employee, [form]).find((item) => item.kind === "custom")
+  assert.ok(choice)
+  assert.deepEqual(choice.fields[0].options, ["انبار", "خط تولید"])
+  assert.equal(availableForms(userById("sara")!, [form]).some((item) => item.kind === "custom"), false)
+  assert.equal(prepareRequest(choice, employee, {}).ok, false)
+  const sent = fileTemplate([], form, employee.id, { [choice.fields[0].variable]: "انبار" }, TODAY)
+  assert.ok(sent.ok)
+  assert.match(sent.letter.body, /محل تحویل: انبار/)
+  assert.ok(isActionable(sent.letter, "javad"))
 })
 
 test("copying repair and adding equipment preserves the original and uses real approval rules", () => {

@@ -3,32 +3,33 @@
 import { ArrowRight, Check, ClipboardList, Eye, ListPlus, Plus, Route, Settings, X } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { RequestSteps } from "@/components/forms-view"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { LetterDocument } from "@/components/letter-document"
 import { EmployeeField } from "@/components/new-letter-view"
 import { RoutePreview } from "@/components/route-preview"
 import { useAddedQuestionFocus } from "@/components/use-added-question-focus"
 import { formatToman, TODAY } from "@/lib/dates"
-import { addSuggestedField, addWrittenQuestion, builderSteps, exampleAmounts, exampleValues, removeSuggestedField, suggestedFields } from "@/lib/form-builder"
+import { addSuggestedField, addWrittenQuestion, builderSteps, fieldTypes, exampleAmounts, exampleValues, removeSuggestedField, suggestedFields } from "@/lib/form-builder"
 import { policyNames, prepareTemplate } from "@/lib/forms"
 import { companies } from "@/lib/org"
 import { useStore } from "@/lib/store"
-import type { FormTemplate } from "@/lib/types"
+import type { FieldType, FormTemplate } from "@/lib/types"
 
 export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (panel: string) => ReactNode }) {
   const store = useStore()
   const router = useRouter()
+  const titleId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const { focusAfterAdd, questionRef } = useAddedQuestionFocus()
   const [screen, setScreen] = useState<"questions" | "review" | "advanced">("questions")
   const [panel, setPanel] = useState("اطلاعات فرم")
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState("")
-  const [newLabel, setNewLabel] = useState("")
-  const [labelIssue, setLabelIssue] = useState("")
   const [publishing, setPublishing] = useState(false)
   const scope = form.companyId === "all" ? "همه شرکت‌ها" : companies[form.companyId].name
   const requester = store.users.find((user) => form.companyId === "all" || user.companyId === form.companyId)!
@@ -84,7 +85,7 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (
     }
     setPublishing(true)
     toast.success(`فرم «${form.title}» برای کارکنان ${scope} منتشر شد.`)
-    router.push("/forms")
+    router.push("/forms/builder")
   }
 
   const title = screen === "questions" ? "تنظیم پرسش‌ها" : screen === "review" ? "بازبینی و انتشار" : "تنظیمات پیشرفته"
@@ -92,7 +93,7 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (
     <div className="request-workspace">
       <header className={screen === "review" ? "request-heading" : "request-heading builder-toolbar"}>
         <div>
-          <Link href="/forms"><ArrowRight size={14} />فرم‌های من</Link>
+          <Link href="/forms/builder"><ArrowRight size={14} />فرم‌ساز</Link>
           <h1 ref={heading} tabIndex={-1}>{title}</h1>
         </div>
         {screen !== "review" && (
@@ -118,11 +119,12 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (
         <div className="builder-grid">
           <section className="surface builder-panel">
             <div className="request-field mb-6">
-              <label htmlFor="form-title">نام فرم</label>
-              <input id="form-title" value={form.title} onChange={(e) => updateForm({ ...form, title: e.target.value })} />
+              <label htmlFor={titleId}>نام فرم</label>
+              <Input id={titleId} placeholder="مثلاً درخواست انتقال تجهیزات" value={form.title} onChange={(e) => updateForm({ ...form, title: e.target.value })} />
             </div>
             <h2><ClipboardList size={18} />پیش‌نمایش فرم کارکنان</h2>
 
+            {!form.fields.length && <p className="builder-hint">هنوز پرسشی به فرم اضافه نشده است.</p>}
             <div className="request-fields mt-5">
               {form.fields.map((field) => <div key={field.id} ref={questionRef} data-question-id={field.id} className={field.type === "textarea" ? "wide-field" : ""}>
                 <EmployeeField field={field} value={sample[field.variable] ?? ""} onChange={(value) => {
@@ -138,31 +140,16 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (
           </section>
           <aside className="builder-side">
             <section className="surface builder-panel">
-              <h2><ListPlus size={18} />پرسش‌های پیشنهادی</h2>
-              <div className="mt-3 grid gap-2">{suggestions.map((field) =>
-                <button key={field.variable} type="button" className="builder-add" onClick={() => addQuestion(addSuggestedField(form, field))}>
-                  <Plus size={15} />افزودن {field.label}
-                </button>
-              )}</div>
-              <details className="mt-3">
-                <summary className="cursor-pointer text-sm">پرسش دلخواه</summary>
-                <form className="request-field mt-3" onSubmit={(e) => {
-                  e.preventDefault()
-                  const next = addWrittenQuestion(form, newLabel)
-                  if (next === form) {
-                    setLabelIssue("یک عنوان تازه با دست‌کم دو حرف وارد کنید.")
-                    return
-                  }
-                  addQuestion(next)
-                  setNewLabel("")
-                  setLabelIssue("")
-                }}>
-                  <label htmlFor="custom-question">عنوان پرسش</label>
-                  <input id="custom-question" value={newLabel} onChange={(e) => { setNewLabel(e.target.value); setLabelIssue("") }} />
-                  {labelIssue && <p role="alert" className="request-error">{labelIssue}</p>}
-                  <button type="submit" className="quiet-link mt-2"><Plus size={14} />افزودن پرسش</button>
-                </form>
-              </details>
+              <h2><ListPlus size={18} />افزودن پرسش</h2>
+              <QuestionComposer form={form} onAdd={addQuestion} />
+              {suggestions.length > 0 && <details className="mt-4">
+                <summary className="cursor-pointer text-sm">پرسش‌های پیشنهادی</summary>
+                <div className="mt-2 grid gap-2">{suggestions.map((field) =>
+                  <button key={field.variable} type="button" className="builder-add" onClick={() => addQuestion(addSuggestedField(form, field))}>
+                    <Plus size={15} />{field.label}
+                  </button>
+                )}</div>
+              </details>}
             </section>
             <section className="surface builder-panel">
               <h2><Route size={18} />روال تأیید</h2>
@@ -213,5 +200,54 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (
         </footer>
       </>}
     </div>
+  )
+}
+
+function QuestionComposer({ form, onAdd }: { form: FormTemplate; onAdd: (next: FormTemplate) => void }) {
+  const id = useId()
+  const [label, setLabel] = useState("")
+  const [type, setType] = useState<FieldType>("text")
+  const [required, setRequired] = useState(true)
+  const [choices, setChoices] = useState("")
+  const [error, setError] = useState("")
+
+  return (
+    <form className="mt-4 grid gap-3" onChange={() => setError("")} onSubmit={(event) => {
+      event.preventDefault()
+      const options = choices.split(/[,،\n]/)
+      const next = addWrittenQuestion(form, { label, type, required, options })
+      if (next === form) {
+        setError(label.trim().length < 2 || form.fields.some((f) => f.label === label.trim())
+          ? "برای پرسش یک عنوان تازه با حداقل دو حرف بنویسید." : "حداقل دو گزینه متفاوت بنویسید.")
+        return
+      }
+      onAdd(next)
+      setLabel("")
+      setChoices("")
+      setType("text")
+      setRequired(true)
+      setError("")
+    }}>
+      <div className="request-field">
+        <label htmlFor={`${id}-custom-question`}>عنوان پرسش</label>
+        <Input id={`${id}-custom-question`} value={label} onChange={(e) => setLabel(e.target.value)} />
+      </div>
+      <div className="request-field">
+        <label htmlFor={`${id}-question-type`}>نوع پاسخ</label>
+        <select id={`${id}-question-type`} value={type} onChange={(e) => setType(e.target.value as FieldType)}>
+          {fieldTypes.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </select>
+      </div>
+      {type === "select" && <div className="request-field">
+        <label htmlFor={`${id}-question-options`}>گزینه‌ها (هر گزینه در یک سطر)</label>
+        <Textarea id={`${id}-question-options`} rows={3} value={choices} onChange={(e) => setChoices(e.target.value)} />
+      </div>}
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 accent-primary" checked={required} onChange={(e) => setRequired(e.target.checked)} />
+        پاسخ الزامی
+      </label>
+      {error && <p role="alert" className="request-error">{error}</p>}
+      <Button type="submit" variant="outline"><Plus />افزودن به فرم</Button>
+    </form>
   )
 }

@@ -10,6 +10,8 @@ import {
   History,
   Inbox,
   LayoutDashboard,
+  PanelRightClose,
+  PanelRightOpen,
   PenLine,
   RotateCcw,
   UserRound,
@@ -39,6 +41,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { recordHref } from "@/lib/record-href"
 import { DeskSearch } from "@/components/desk-search"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { canBuildForms } from "@/lib/forms"
+import { toggleSidebar, useSidebarMode } from "@/lib/sidebar"
 import {
   Sheet,
   SheetContent,
@@ -72,6 +77,9 @@ const tenantGroups: { id: CompanyId; caption: string }[] = [
 export function Shell({ children }: { children: ReactNode }) {
   const router = useRouter()
   const store = useStore()
+  const sidebar = useSidebarMode()
+  const compact = sidebar === "compact"
+  const toggleLabel = compact ? "باز کردن منوی کناری" : "جمع کردن منوی کناری"
   const [guideOpen, setGuideOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
@@ -79,15 +87,19 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <div className="desk-window">
+      <div className="desk-window" data-sidebar={sidebar}>
         <aside className="workspace-sidebar">
           <Link href="/" aria-label="نامی طیور، میز کار" className="sidebar-brand"><BrandMark /></Link>
-          <nav className="desk-rail" aria-label="اصلی">
-            <Suspense fallback={null}><DeskLinks main={main} /></Suspense>
+          <nav id="workspace-navigation" className="desk-rail" aria-label="اصلی">
+            <TooltipProvider delay={200}><Suspense fallback={null}><DeskLinks main={main} compact={compact} /></Suspense></TooltipProvider>
           </nav>
         </aside>
         <header className="desk-header">
             <Link href="/" aria-label="نامی طیور، میز کار" className="mobile-brand"><BrandMark compact /></Link>
+            <Button variant="ghost" size="icon" className="header-icon sidebar-toggle" onClick={toggleSidebar}
+              aria-controls="workspace-navigation" aria-expanded={!compact} aria-label={toggleLabel} title={toggleLabel}>
+              {compact ? <PanelRightOpen /> : <PanelRightClose />}
+            </Button>
             <DeskSearch />
             <div className="desk-account">
               <Button
@@ -185,7 +197,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="grid gap-2 px-4 pb-6">
             <Link className="compose-entry" href="/demo/ceo" onClick={() => setGuideOpen(false)}>دموی مدیرعامل<ChevronDown /></Link>
             {[
-              ["ساخت فرم", "kamran", "/forms"],
+              ["ساخت فرم", "kamran", "/forms/builder"],
               ["مرخصی سالن", "reza", recordHref("letters", "leave-sara")],
               ["خرید دان داخل شرکت", "elham", recordHref("letters", "feed-small")],
               ["خرید دان ستاد", "homayoun", recordHref("letters", "feed-large")],
@@ -233,20 +245,27 @@ export function Shell({ children }: { children: ReactNode }) {
   )
 }
 
-function DeskLinks({ main }: { main: RefObject<HTMLElement | null> }) {
+function DeskLinks({ main, compact }: { main: RefObject<HTMLElement | null>; compact: boolean }) {
   const pathname = usePathname().replace(/\/$/, "") || "/"
   const { cartableTab, setCartableTab, currentUser } = useStore()
   useEffect(() => { main.current?.scrollTo({ top: 0 }) }, [main, pathname])
 
   return nav.filter((item) => item.href !== "/activity" || managesCompany(currentUser)).map((item) => {
     const Icon = item.icon
-    return (
-      <Link key={item.label} href={item.href} className="rail-link" aria-label={item.label}
+    const builder = item.href === "/forms" && canBuildForms(currentUser.id)
+    const label = builder ? "فرم‌ساز" : item.label
+    const link = (
+      <Link key={item.href + label} href={builder ? "/forms/builder" : item.href} className="rail-link" aria-label={label}
         aria-current={navActive(item, pathname, cartableTab) ? "page" : undefined}
         onClick={() => { if (item.tab) setCartableTab(item.tab) }}>
-        <Icon size={18} strokeWidth={1.75} /><span className="nav-short">{item.short}</span><span className="nav-full">{item.label}</span>
+        <Icon size={18} strokeWidth={1.75} /><span className="nav-short">{builder ? label : item.short}</span><span className="nav-full">{label}</span>
       </Link>
     )
+    if (!compact) return link
+    return <Tooltip key={label}>
+      <TooltipTrigger render={link} />
+      <TooltipContent side="left" className="max-md:hidden">{label}</TooltipContent>
+    </Tooltip>
   })
 }
 

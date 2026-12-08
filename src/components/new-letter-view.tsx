@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, FolderOpen } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 import { FormIcon, FormsView, RequestSteps } from "@/components/forms-view"
 import { RequestReview } from "@/components/request-review"
@@ -162,7 +162,7 @@ type FieldProps = {
 }
 
 export function EmployeeField({ field, value, error, choices, disabled, onChange }: FieldProps) {
-  const id = `request-${field.variable}`
+  const id = useId()
   const amount = field.type === "amount" ? parseAmount(value) : null
   const hint = amount ? formatToman(amount) : ""
   const props = {

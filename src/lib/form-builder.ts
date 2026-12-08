@@ -1,9 +1,17 @@
 import { initialForms, rulesForForm, tokensIn } from "./forms"
 import type { User } from "./org"
-import type { FormField, FormTemplate } from "./types"
+import type { FieldType, FormField, FormTemplate } from "./types"
 
 export type Starter = NonNullable<FormTemplate["starter"]>
 export const builderSteps = ["انتخاب الگو", "تنظیم پرسش‌ها", "بازبینی و انتشار"]
+export const fieldTypes: { id: FieldType; label: string }[] = [
+  { id: "text", label: "متن کوتاه" },
+  { id: "textarea", label: "متن بلند" },
+  { id: "number", label: "عدد" },
+  { id: "amount", label: "مبلغ" },
+  { id: "date", label: "تاریخ" },
+  { id: "select", label: "فهرست انتخابی" },
+]
 export const starters: { kind: Starter; label: string; description: string }[] = [
   { kind: "repair", label: "تعمیر تجهیزات", description: "محل خرابی، شرح مشکل و هزینه تعمیر" },
   { kind: "purchase", label: "درخواست خرید", description: "نام کالا، تعداد و مبلغ برآوردی" },
@@ -17,6 +25,14 @@ function field(variable: string, label: string, type: FormField["type"], options
 
 function draftId() {
   return "form-" + Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join("-")
+}
+
+export function blankForm(manager: User): FormTemplate {
+  return {
+    id: draftId(), ownerId: manager.id, companyId: manager.companyId,
+    title: "", summary: "", fields: [], policy: "internal", route: [],
+    body: "درخواست {{نام}} از {{شرکت}} در تاریخ {{امروز}}",
+  }
 }
 
 export function startFromPreset(kind: Starter, manager: User): FormTemplate {
@@ -75,12 +91,14 @@ export function addSuggestedField(form: FormTemplate, suggestion: FormField): Fo
   return appendQuestion(form, suggestion)
 }
 
-export function addWrittenQuestion(form: FormTemplate, label: string): FormTemplate {
-  const title = label.trim()
+export function addWrittenQuestion(form: FormTemplate, question: Pick<FormField, "label" | "type" | "required" | "options">): FormTemplate {
+  const title = question.label.trim()
   if (title.length < 2 || form.fields.some((f) => f.label === title)) return form
+  const options = question.type === "select" ? [...new Set(question.options.map((option) => option.trim()).filter(Boolean))] : []
+  if (question.type === "select" && options.length < 2) return form
   let index = form.fields.length + 1
   while (form.fields.some((f) => f.variable === "پرسش" + index)) index++
-  return appendQuestion(form, field("پرسش" + index, title, "text"))
+  return appendQuestion(form, { ...field("پرسش" + index, title, question.type, options), required: question.required })
 }
 
 function appendQuestion(form: FormTemplate, suggestion: FormField): FormTemplate {
