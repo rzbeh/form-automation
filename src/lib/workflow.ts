@@ -33,6 +33,8 @@ export function makeStep(
 }
 
 function thread(
+  letterId: string,
+  index: number,
   userId: string,
   text: string,
   at: Jalali,
@@ -40,7 +42,7 @@ function thread(
   time = tehranTime(),
   action?: DecisionAction
 ): ThreadItem {
-  return { id: `th-${Date.now()}-${nextId("event")}`, userId, text, at, tone, time, action }
+  return { id: `${letterId}/event/${index}`, userId, text, at, tone, time, action }
 }
 
 export function canCreate(userId: string, kind: CreatableKind): boolean {
@@ -118,7 +120,7 @@ function activateNext(letter: Letter, today: Jalali, time = tehranTime()): Lette
   if (next.id === "ceo") {
     threadItems.push(
       thread(
-        "system",
+        letter.id, threadItems.length, "system",
         "مبلغ از سقف گروه گذشته و نامه به مدیرعامل هلدینگ رسیده است.",
         today,
         "system", time
@@ -128,7 +130,7 @@ function activateNext(letter: Letter, today: Jalali, time = tehranTime()): Lette
   if (next.id === "holding") {
     threadItems.push(
       thread(
-        "system",
+        letter.id, threadItems.length, "system",
         "مبلغ از سقف شرکت گذشته و نامه هم‌زمان به مالی و بازرگانی ستاد رفته است.",
         today,
         "system", time
@@ -138,11 +140,11 @@ function activateNext(letter: Letter, today: Jalali, time = tehranTime()): Lette
   return { ...letter, steps, thread: threadItems, status: "in_progress" }
 }
 
-export function openRoute(steps: Step[], today: Jalali, base: Letter): Letter {
+export function openRoute(steps: Step[], today: Jalali, base: Letter, time?: string): Letter {
   const waiting = steps.map((step) =>
     step.mode === "cc" ? { ...step, status: "done" as const } : { ...step, status: "waiting" as const }
   )
-  return activateNext({ ...base, steps: waiting, status: "in_progress" }, today)
+  return activateNext({ ...base, steps: waiting, status: "in_progress" }, today, time)
 }
 
 function names(ids: string[]): string {
@@ -182,7 +184,7 @@ function withDecision(letter: Letter, stepIndex: number, userId: string, action:
   return {
     ...letter,
     steps,
-    thread: [...letter.thread, thread(userId, note, today, "note", time, action)],
+    thread: [...letter.thread, thread(letter.id, letter.thread.length, userId, note, today, "note", time, action)],
   }
 }
 
@@ -200,7 +202,7 @@ export function act(
     if (trimmed.length < 2) return { ok: false, error: "هامش را بنویسید." }
     const next = {
       ...letter,
-      thread: [...letter.thread, thread(userId, trimmed, today, "note", time, "note")],
+      thread: [...letter.thread, thread(letter.id, letter.thread.length, userId, trimmed, today, "note", time, "note")],
     }
     return { ok: true, letter: next, message: "هامش در سابقه نامه ثبت شد." }
   }
@@ -315,7 +317,7 @@ export function resubmit(letter: Letter, userId: string, revision: string | Prep
       createdAt: letter.createdAt,
       status: "in_progress",
       steps,
-      thread: [...letter.thread, thread(userId, changes.join(" "), today, "note", tehranTime(), "resubmit")],
+      thread: [...letter.thread, thread(letter.id, letter.thread.length, userId, changes.join(" "), today, "note", tehranTime(), "resubmit")],
     },
     today
   )
@@ -439,7 +441,7 @@ export function registerLetter(existing: Letter[], prepared: PreparedLetter): Le
     code: prefix + serial,
     status: "in_progress",
     steps: [],
-    thread: [thread("system", "درخواست در کارتابل ثبت شد.", prepared.createdAt, "system")],
+    thread: [thread(id, 0, "system", "درخواست در کارتابل ثبت شد.", prepared.createdAt, "system")],
     attachments: [],
   })
 }

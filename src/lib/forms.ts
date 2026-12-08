@@ -1,6 +1,7 @@
 import { day, formatJalali, formatToman, fromFaDigits, parseAmount, toFa, type Jalali } from "./dates"
-import { companies, companyManager, COMPANY_CEILING, GROUP_CEILING, userById, type User } from "./org"
+import { companies, companyManager, companyOrder, COMPANY_CEILING, GROUP_CEILING, userById, type User } from "./org"
 import type { CompanyId, FormField, FormTemplate, Letter, PreparedLetter, RouteRule, Step } from "./types"
+import { operationalForm, operationalScenarios } from "./operational-scenarios"
 import { makeStep, registerLetter, type Result } from "./workflow"
 
 export const SYSTEM_VARIABLES = ["نام", "سمت", "شرکت", "امروز"] as const
@@ -42,7 +43,7 @@ export function rulesForForm(form: FormTemplate): RouteRule[] {
   if (form.companyId === "farm" || form.companyId === "all") {
     rules.push({ id: "supervisor", title: "تأیید سرپرست سالن", kind: "supervisor", when: "always" })
   }
-  const managerTitle = { breeder: "تأیید مدیر واحد مرغ مادر", farm: "تأیید مدیر مجتمع", slaughter: "تأیید مدیر کشتارگاه", feed: "تأیید مدیر کارخانه خوراک", holding: "تأیید مدیر شرکت", all: "تأیید مدیر شرکت" }
+  const managerTitle = { hatchery: "تأیید مدیر جوجه‌کشی", distribution: "تأیید مدیر فروش و پخش", breeder: "تأیید مدیر واحد مرغ مادر", farm: "تأیید مدیر مجتمع", slaughter: "تأیید مدیر کشتارگاه", feed: "تأیید مدیر کارخانه خوراک", holding: "تأیید مدیر شرکت", all: "تأیید مدیر شرکت" }
   rules.push({ id: "manager", title: managerTitle[form.companyId], kind: "company-manager", when: "always" })
   if (form.policy === "expense") {
     rules.push(
@@ -292,7 +293,7 @@ export function initialForms(): FormTemplate[] {
       id: "mission",
       title: "مأموریت بین شرکت‌ها",
       companyId: "all",
-      summary: "رفت‌وآمد نیرو بین مجتمع، خوراک و کشتارگاه. مدیر شرکت مبدأ تأیید می‌کند و دبیرخانه هلدینگ ثبت می‌کند.",
+      summary: "مأموریت کارکنان بین واحدهای زنجیره. مدیر شرکت مبدأ تأیید می‌کند و دبیرخانه هلدینگ ثبت می‌کند.",
       ownerId: "mina",
       fields: [
         {
@@ -301,7 +302,7 @@ export function initialForms(): FormTemplate[] {
           variable: "مقصد",
           type: "select",
           required: true,
-          options: ["مجتمع گوشتی", "کارخانه خوراک", "کشتارگاه", "ستاد هلدینگ"],
+          options: companyOrder.map((id) => companies[id].name),
         },
         { id: "mission-day", label: "روز حرکت", variable: "روز", type: "date", required: true, options: [] },
         { id: "mission-note", label: "شرح مأموریت", variable: "شرح", type: "textarea", required: true, options: [] },
@@ -312,5 +313,6 @@ export function initialForms(): FormTemplate[] {
         { id: "mission-sec", title: "ثبت در دبیرخانه هلدینگ", kind: "person", when: "always", userId: "mina" },
       ],
     },
+    ...operationalScenarios.map(operationalForm),
   ]
 }

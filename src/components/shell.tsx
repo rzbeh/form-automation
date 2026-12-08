@@ -52,8 +52,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { toFa } from "@/lib/dates"
-import { companies, managesCompany } from "@/lib/org"
-import type { CompanyId } from "@/lib/types"
+import { companies, companyOrder, managesCompany } from "@/lib/org"
 import { isActionable } from "@/lib/selectors"
 import { useStore } from "@/lib/store"
 
@@ -64,14 +63,6 @@ const nav = [
   { href: "/forms", label: "فرم‌های من", short: "فرم‌ها", icon: Blocks, tab: null },
   { href: "/cartable", label: "بایگانی", short: "بایگانی", icon: Archive, tab: "archive" as const },
   { href: "/activity", label: "گزارش فعالیت‌ها", short: "گزارش", icon: History, tab: null },
-]
-
-const tenantGroups: { id: CompanyId; caption: string }[] = [
-  { id: "holding", caption: "دفتر مرکزی" },
-  { id: "breeder", caption: "واحد مرغ مادر" },
-  { id: "farm", caption: "شرکت تابعه · واحد پرورش" },
-  { id: "feed", caption: "شرکت تابعه · واحد تولید دان" },
-  { id: "slaughter", caption: "شرکت تابعه · واحد کشتار" },
 ]
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -155,14 +146,14 @@ export function Shell({ children }: { children: ReactNode }) {
                     پروفایل من
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  {tenantGroups.map((group) => (
-                    <DropdownMenuGroup key={group.id}>
+                  {companyOrder.map((companyId) => (
+                    <DropdownMenuGroup key={companyId}>
                       <DropdownMenuLabel className="font-semibold text-foreground">
-                        {companies[group.id].name}
-                        <span className="ms-1 font-normal text-muted-foreground">· {group.caption}</span>
+                        {companies[companyId].name}
+                        <span className="ms-1 font-normal text-muted-foreground">· {companies[companyId].place}</span>
                       </DropdownMenuLabel>
                       {store.users
-                        .filter((user) => user.companyId === group.id)
+                        .filter((user) => user.companyId === companyId)
                         .map((user) => (
                           <DropdownMenuItem key={user.id} onClick={() => store.setUser(user.id)}>
                             <Avatar userId={user.id} size="sm" />
@@ -198,6 +189,9 @@ export function Shell({ children }: { children: ReactNode }) {
             <Link className="compose-entry" href="/demo/ceo" onClick={() => setGuideOpen(false)}>دموی مدیرعامل<ChevronDown /></Link>
             {[
               ["ساخت فرم", "kamran", "/forms/builder"],
+              ["پذیرش حواله مرغ مادر", "hatch-intake", recordHref("letters", "case-egg-receipt")],
+              ["تحویل سردخانه به پخش", "dispatch", recordHref("letters", "case-cold-dispatch")],
+              ["اصلاح مغایرت دان", "farm-store", recordHref("letters", "case-feed-discrepancy")],
               ["مرخصی سالن", "reza", recordHref("letters", "leave-sara")],
               ["خرید دان داخل شرکت", "elham", recordHref("letters", "feed-small")],
               ["خرید دان ستاد", "homayoun", recordHref("letters", "feed-large")],

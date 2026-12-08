@@ -1,4 +1,4 @@
-export type CompanyId = "holding" | "farm" | "feed" | "slaughter" | "breeder"
+export type CompanyId = "holding" | "farm" | "feed" | "slaughter" | "breeder" | "hatchery" | "distribution"
 
 export type Jalali = { y: number; m: number; d: number }
 

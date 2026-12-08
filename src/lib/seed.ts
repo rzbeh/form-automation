@@ -1,6 +1,10 @@
 import { day } from "./dates"
-import type { Attachment, Letter, Step } from "./types"
-import { act, makeStep } from "./workflow"
+import { correspondenceForm, prepareRequest } from "./employee-forms"
+import { prepareTemplate } from "./forms"
+import { operationalForm, operationalScenarios } from "./operational-scenarios"
+import { userById } from "./org"
+import type { Attachment, Letter, PreparedLetter, Step } from "./types"
+import { act, makeStep, openRoute, type Result } from "./workflow"
 
 const estimate: Attachment = { document: "feed-estimate", name: "پیش‌فاکتور خرید دان", meta: "برآورد اولیه · ۸۶۰ میلیون تومان" }
 const holdingReferral = "مبلغ از سقف شرکت گذشته و نامه هم‌زمان به مالی و بازرگانی ستاد رفته است."
@@ -292,7 +296,39 @@ export function initialLetters(): Letter[] {
     attachments: [],
   }
 
-  return [leave, feedSmall, feedLarge, vaccine, incoming, directive, archived]
+  return [leave, feedSmall, feedLarge, vaccine, incoming, directive, archived, ...operationalLetters()]
+}
+
+function openSample(id: string, code: string, result: Result<PreparedLetter>): Letter {
+  if (!result.ok) throw new Error(`${id}: ${result.error}`)
+  const prepared = result.letter
+  return openRoute(prepared.steps, prepared.createdAt, {
+    ...prepared, id, code, status: "in_progress", attachments: [],
+    thread: [{ id: id + "/event/0", userId: "system", tone: "system", text: "درخواست در کارتابل ثبت شد.", at: prepared.createdAt, time: "08:30" }],
+  }, "08:30")
+}
+
+export function operationalLetters(): Letter[] {
+  const cases = operationalScenarios.map((scenario) => {
+    const answers = Object.fromEntries(scenario.questions.map((q) => [q.variable, q.value]))
+    const prepared = prepareTemplate(operationalForm(scenario), scenario.requesterId, answers, day(scenario.filedDay))
+    let letter = openSample("case-" + scenario.id, scenario.code, prepared)
+    for (const decision of scenario.decisions ?? []) {
+      const result = act(letter, decision.actor, decision.action, decision.note, letter.createdAt, decision.time)
+      if (!result.ok) throw new Error(`${letter.id}: ${result.error}`)
+      letter = result.letter
+    }
+    return letter
+  })
+  const statement = prepareRequest(correspondenceForm, userById("group-accounts")!, {
+    company: "distribution", recipient: "sales-orders", subject: "ارسال رسیدهای تحویل سفارش‌های آذر",
+    body: "برای تطبیق صورت‌حساب دوره اول آذر، لطفاً شماره سفارش‌های تحویل‌شده و رسید هر مشتری را برای حسابداری ستاد بفرستید.", needed: "18",
+  }, day(14))
+  const truck = prepareRequest(correspondenceForm, userById("dispatch")!, {
+    company: "slaughter", recipient: "slaughter-office", subject: "هماهنگی ساعت حضور خودروی یخچال‌دار",
+    body: "خودروی مسیر غرب برای دریافت محموله رزرو شده است. لطفاً ساعت مراجعه به سکوی بارگیری و شماره حواله را برای واحد پخش اعلام کنید.", needed: "15",
+  }, day(13))
+  return [...cases, openSample("case-delivery-receipts", "LT-1405-025", statement), openSample("case-truck-arrival", "LT-1405-026", truck)]
 }
 
 export function initialCeoLetters(): Letter[] {

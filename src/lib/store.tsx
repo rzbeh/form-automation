@@ -12,9 +12,10 @@ import {
 import { TODAY } from "@/lib/dates"
 import { appendActivity, existingLetterActivity, eventStamp, formActivity, letterActivity, type Activity } from "@/lib/activity"
 import { canEditForm, initialForms, validateForm } from "@/lib/forms"
+import { operationalForm, operationalScenarios } from "@/lib/operational-scenarios"
 import { adoptSeedPolicy } from "@/lib/form-builder"
-import { userById, users, type User } from "@/lib/org"
-import { initialCeoLetters, initialLetters, refreshSampleEvidence } from "@/lib/seed"
+import { companies, companyOrder, userById, users, type User } from "@/lib/org"
+import { initialCeoLetters, initialLetters, operationalLetters, refreshSampleEvidence } from "@/lib/seed"
 import type { CartableTab, DecisionAction, FormTemplate, Letter, PreparedLetter, RangeKey } from "@/lib/types"
 import { act as runAct, registerLetter, resubmit as runResubmit } from "@/lib/workflow"
 
@@ -37,6 +38,7 @@ type State = {
 type Persisted = {
   activity?: Activity[]
   version: 2
+  seedRevision?: number
   currentUserId: string
   letters: Letter[]
   forms: FormTemplate[]
@@ -44,7 +46,7 @@ type Persisted = {
 }
 
 function freshPersisted(ceo = false): Persisted {
-  return { version: 2, currentUserId: ceo ? "amirhossein" : "reza", letters: ceo ? initialCeoLetters() : initialLetters(), forms: initialForms() }
+  return { version: 2, seedRevision: 1, currentUserId: ceo ? "amirhossein" : "reza", letters: ceo ? initialCeoLetters() : initialLetters(), forms: initialForms() }
 }
 
 const seed = freshPersisted()
@@ -171,6 +173,22 @@ function readPersisted(storage: Storage, key: string): Persisted | null {
     parsed.letters = parsed.letters.map(refreshSampleEvidence)
     if (!Array.isArray(parsed.activity)) delete parsed.activity
     if (!Array.isArray(parsed.formDrafts)) parsed.formDrafts = []
+    if (!parsed.seedRevision) {
+      // Only add this release's records. An older sample may have been intentionally deleted.
+      const mission = parsed.forms.find((form) => form.id === "mission")
+      const destination = mission?.fields.find((field) => field.id === "mission-dest" && field.type === "select")
+      const oldDestinations = ["مجتمع گوشتی", "کارخانه خوراک", "کشتارگاه", "ستاد هلدینگ"]
+      if (destination && JSON.stringify(destination.options) === JSON.stringify(oldDestinations)) {
+        destination.options = companyOrder.map((id) => companies[id].name)
+      }
+      const existingForms = new Set([...parsed.forms, ...(parsed.formDrafts ?? [])].map((form) => form.id))
+      parsed.forms.push(...operationalScenarios.filter((sample) => !existingForms.has(sample.id)).map(operationalForm))
+      const existingLetters = new Set(parsed.letters.map((letter) => letter.id))
+      const added = operationalLetters().filter((letter) => !existingLetters.has(letter.id))
+      parsed.letters.push(...added)
+      parsed.activity?.push(...existingLetterActivity(added))
+      parsed.seedRevision = 1
+    }
     return parsed
   } catch {
     return null
@@ -192,6 +210,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!state.hydrated) return
     const payload: Persisted = {
       version: 2,
+      seedRevision: 1,
       activity: state.activity,
       currentUserId: state.currentUserId,
       letters: state.letters,

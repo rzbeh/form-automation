@@ -2,9 +2,10 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { day, TODAY } from "./dates"
 import { hasReachedDesk, isActionable, waitingAhead } from "./selectors"
-import { initialCeoLetters, initialLetters, refreshSampleEvidence } from "./seed"
+import { initialCeoLetters, initialLetters, operationalLetters, refreshSampleEvidence } from "./seed"
 import { prepareRequest, revisionForm } from "./employee-forms"
-import { userById } from "./org"
+import { companies, companyManager, companyOrder, userById, users } from "./org"
+import { canEditForm, canFileForm, initialForms, validateForm } from "./forms"
 import { act, buildSteps, createLetter, resubmit } from "./workflow"
 
 function letter(id: string) {
@@ -189,4 +190,52 @@ test("the farm manager's leave goes to headquarters with HR copied", () => {
   assert.ok(isActionable(result.letter, "amirhossein"))
   assert.ok(!isActionable(result.letter, "kamran"))
   assert.ok(result.letter.steps.some(step => step.mode === "cc" && step.assigneeIds.includes("mina")))
+})
+
+test("operational seed has stable identities, valid form routes and desks on both sides of each transfer", () => {
+  const cases = operationalLetters()
+  const all = initialLetters()
+  const forms = initialForms()
+  assert.deepEqual(cases, operationalLetters())
+  assert.equal(new Set(users.map((u) => u.id)).size, users.length)
+  assert.equal(new Set(forms.map((f) => f.id)).size, forms.length)
+  assert.equal(new Set(all.map((l) => l.id)).size, all.length)
+  assert.equal(new Set(all.map((l) => l.code)).size, all.length)
+  assert.deepEqual(new Set(companyOrder), new Set(Object.keys(companies)))
+  assert.deepEqual(new Set(cases.map((l) => l.companyId)), new Set(companyOrder))
+  for (const id of companyOrder) {
+    assert.equal(userById(companyManager[id])?.companyId, id)
+  }
+  for (const letter of cases) {
+    const requester = userById(letter.requesterId)!
+    assert.equal(requester.companyId, letter.companyId)
+    const signers = letter.steps.flatMap((step) => step.assigneeIds)
+    assert.ok(signers.every((id) => userById(id)))
+    assert.ok(signers.some((id) => userById(id)!.companyId !== requester.companyId))
+    if (letter.templateSnapshot) {
+      const current = forms.find((form) => form.id === letter.templateSnapshot!.id)!
+      assert.equal(validateForm(current), null)
+      assert.ok(canEditForm(userById(current.ownerId)!, current))
+      assert.ok(canFileForm(current, requester))
+      assert.deepEqual(letter.templateSnapshot, current)
+      assert.ok(!letter.body.includes("{{"))
+    }
+    const active = letter.steps.filter((step) => step.status === "active")
+    assert.equal(active.length, letter.status === "in_progress" ? 1 : 0)
+    if (active.length) assert.ok(isActionable(letter, active[0].assigneeIds[0]))
+  }
+})
+
+test("a returned feed discrepancy reopens with its answers and reaches the factory again", () => {
+  const original = letter("case-feed-discrepancy")
+  const author = userById("farm-store")!
+  assert.ok(isActionable(original, author.id))
+  const edit = revisionForm(original, author, [])!
+  const prepared = prepareRequest(edit.form, author, { ...edit.values, شرح: "قبض باسکول شماره ۳۷۲ به بارنامه مربوط است." }, original.createdAt)
+  assert.ok(prepared.ok)
+  const sent = resubmit(original, author.id, prepared.letter, TODAY)
+  assert.ok(sent.ok)
+  assert.equal(sent.letter.code, original.code)
+  assert.ok(isActionable(sent.letter, "feed-warehouse"))
+  assert.ok(!isActionable(sent.letter, "parisa"))
 })

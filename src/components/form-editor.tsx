@@ -30,9 +30,9 @@ import {
   unusedFields,
   validateForm,
 } from "@/lib/forms"
-import { actorName, companies, userById } from "@/lib/org"
+import { actorName, companies, companyOrder, userById } from "@/lib/org"
 import { useStore } from "@/lib/store"
-import type { CompanyId, FieldType, FormField, FormTemplate, RouteKind, RouteRule, RouteWhen } from "@/lib/types"
+import type { FieldType, FormField, FormTemplate, RouteKind, RouteRule, RouteWhen } from "@/lib/types"
 
 const presets = [
   { amount: 145_000_000, label: "۱۴۵ میلیون" },
@@ -43,15 +43,6 @@ const presets = [
 function stamp(): string {
   return Date.now().toString(36)
 }
-
-const spaces: { id: CompanyId | "all"; label: string }[] = [
-  { id: "breeder", label: "مرغ مادر" },
-  { id: "farm", label: "مجتمع گوشتی" },
-  { id: "feed", label: "کارخانه خوراک" },
-  { id: "slaughter", label: "کشتارگاه" },
-  { id: "holding", label: "ستاد هلدینگ" },
-  { id: "all", label: "همه شرکت‌ها" },
-]
 
 export function FormEditor({ id }: { id: string }) {
   const store = useStore()
@@ -228,11 +219,12 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {spaces.map((space) => (
-                      <SelectItem key={space.id} value={space.id}>
-                        {space.label}
+                    {companyOrder.map((id) => (
+                      <SelectItem key={id} value={id}>
+                        {companies[id].name}
                       </SelectItem>
                     ))}
+                    <SelectItem value="all">همه شرکت‌ها</SelectItem>
                   </SelectContent>
                 </Select>
               ) : (
