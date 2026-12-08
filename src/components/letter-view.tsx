@@ -39,11 +39,12 @@ function LetterDetails({ id }: { id: string }) {
   const [reviewBody, setReviewBody] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
 
-  if (!letter) {
+  if (!store.hydrated) return <p role="status">در حال باز کردن نامه…</p>
+  if (!letter || (letter.kind === "correspondence" && !isInvolved(letter, store.currentUser.id) && !canSeeActivity(store.currentUser, letter.companyId))) {
     return (
       <div className="rounded-[22px] bg-white px-6 py-16 text-center ring-1 ring-black/5">
-        <h1 className="text-lg font-semibold">این شماره در کارتابل نمونه نیست</h1>
-        <p className="mt-2 text-sm text-muted-foreground">یا نامه پاک شده، یا آدرس را با دست عوض کرده‌اید.</p>
+        <h1 className="text-lg font-semibold">نامه در دسترس نیست</h1>
+
         <Link href="/cartable" className="mt-4 inline-block text-sm font-medium">
           برگشت به کارتابل
         </Link>
@@ -139,7 +140,7 @@ function LetterDetails({ id }: { id: string }) {
                 <div>
                   <p className="text-xs">
                     <span className="font-medium">{actorName(item.userId)}</span>
-                    {item.action && <span className="ms-2">{decisionLabel[item.action]}</span>}
+                    {item.action && <span className="ms-2">{letter.kind === "correspondence" && item.action === "approve" ? "پاسخ ثبت شد" : decisionLabel[item.action]}</span>}
                     <span className="mx-1.5 text-muted-foreground">{formatJalali(item.at, false)}</span>
                     {item.time && <bdi className="text-muted-foreground">{toFa(item.time)}</bdi>}
                   </p>
@@ -195,20 +196,20 @@ function LetterDetails({ id }: { id: string }) {
               ) : (
                 <>
                   <label className="mt-3 block text-xs font-medium" htmlFor="note">
-                    {letter.kind === "incoming" ? "پاسخ و اقدام" : "هامش یا دلیل"}
+                    {(letter.kind === "incoming" || letter.kind === "correspondence") ? "پاسخ و اقدام" : "هامش یا دلیل"}
                   </label>
                   <Textarea
                     id="note"
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
-                    placeholder={letter.kind === "incoming" ? "آمادگی بازدید و موجودی دارو را بنویسید" : "اگر رد یا برگشت می‌دهید، دلیل لازم است"}
+                    placeholder={letter.kind === "correspondence" ? "پاسخ نامه" : letter.kind === "incoming" ? "آمادگی بازدید و موجودی دارو را بنویسید" : "اگر رد یا برگشت می‌دهید، دلیل لازم است"}
                     className="mt-2 min-h-28 rounded-xl bg-[#f7f7f8]"
                   />
                   {error ? <p className="mt-2 text-xs text-[#b42318]">{error}</p> : null}
                   <div className="mt-3 grid gap-2">
                     <Button className="h-10 rounded-xl" onClick={() => run("approve")}>
                       <Check size={15}/>
-                      {letter.kind === "incoming" ? "ثبت اقدام" : "تأیید"}
+                      {letter.kind === "correspondence" ? "ثبت پاسخ" : letter.kind === "incoming" ? "ثبت اقدام" : "تأیید"}
                     </Button>
                     {letter.kind !== "incoming" ? (
                       <div className="grid grid-cols-2 gap-2">
@@ -285,7 +286,7 @@ function StepRow({ step, last, letter }: { step: Step; last: boolean; letter: Le
         <ul className="signer-list">
           {step.assigneeIds.map((id) => {
             const decision = step.decisions.find((item) => item.userId === id && item.action !== "note")
-            const status = decision ? decisionLabel[decision.action] : step.mode === "cc" ? "گیرنده رونوشت" :
+            const status = decision ? (letter.kind === "correspondence" && decision.action === "approve" ? "پاسخ ثبت شد" : decisionLabel[decision.action]) : step.mode === "cc" ? "گیرنده رونوشت" :
               step.status === "active" ? (step.mode === "acknowledge" ? "منتظر رؤیت" : "منتظر تأیید") :
               (letter.status === "rejected" || letter.status === "returned") ? "متوقف" : "در انتظار نوبت"
             return <li key={id}>

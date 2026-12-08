@@ -6,6 +6,7 @@ export const kindLabel: Record<LetterKind, string> = {
   vaccine: "واکسن و دارو",
   incoming: "نامه وارده",
   directive: "ابلاغ ستاد",
+  correspondence: "نامه اداری",
   custom: "فرم",
 }
 

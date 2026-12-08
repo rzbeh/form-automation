@@ -2,7 +2,7 @@
 
 import {
   BriefcaseBusiness, Check, ChevronLeft, ClipboardList, CopyPlus, FilePenLine,
-  FolderOpen, Plus, Settings2, Syringe, Wheat,
+  FolderOpen, Mail, Plus, Settings2, Syringe, Wheat,
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -30,7 +30,7 @@ export function RequestSteps({ current, labels = steps, label = "مراحل ثب
   )
 }
 
-const icons = { leave: BriefcaseBusiness, feed: Wheat, vaccine: Syringe, custom: ClipboardList }
+const icons = { correspondence: Mail, leave: BriefcaseBusiness, feed: Wheat, vaccine: Syringe, custom: ClipboardList }
 
 export function FormIcon({ kind }: { kind: EmployeeForm["kind"] }) {
   const Icon = icons[kind]
@@ -58,12 +58,13 @@ export function FormsView({ choosing = false }: { choosing?: boolean }) {
       </header>
       {choosing && <RequestSteps current={1} />}
       <section className="surface form-catalog">
-        <h2>چه درخواستی دارید؟</h2>
+        {choosing && <Link className="compose-entry" href="/letters/new?kind=correspondence"><Mail size={21} />نامه اداری<ChevronLeft size={16} /></Link>}
+        <h2>فرم‌های قابل ارسال</h2>
         <div className="form-choices">
           {forms.map((form) => (
             <Link key={formHref(form)} className="form-choice" href={formHref(form)}>
               <FormIcon kind={form.kind} />
-              <div><strong>{form.title}</strong><small>{form.description}</small></div>
+              <div><strong>{form.title}</strong></div>
               <ChevronLeft size={16} aria-hidden="true" />
             </Link>
           ))}

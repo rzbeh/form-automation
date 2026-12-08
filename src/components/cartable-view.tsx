@@ -29,7 +29,7 @@ export function CartableView() {
     <header className="page-heading">
       <div><p className="desk-date"><Inbox size={15}/>{companies[currentUser.companyId].name}</p>
         <h1>کارتابل</h1><p className="heading-note">{currentUser.name} · {currentUser.title}</p></div>
-      <Link href="/letters/new" className="primary-action"><Plus size={16}/>ثبت درخواست</Link>
+      <Link href="/letters/new?kind=correspondence" className="primary-action"><Plus size={16}/>نامه جدید</Link>
     </header>
     <section className="surface">
       <header className="inbox-tools">

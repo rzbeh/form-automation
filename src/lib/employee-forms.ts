@@ -1,8 +1,8 @@
 import { day, fromFaDigits, parseAmount, TODAY } from "./dates"
 import { canFileForm, prepareTemplate } from "./forms"
-import type { User } from "./org"
-import type { CreatableKind, FormField, FormTemplate, Letter } from "./types"
-import { canCreate, prepareLetter } from "./workflow"
+import { companies, userById, type User } from "./org"
+import type { CreatableKind, FormField, FormTemplate, Letter, PreparedLetter } from "./types"
+import { canCreate, makeStep, prepareLetter, type Result } from "./workflow"
 
 export type RequestField = Pick<FormField, "variable" | "label" | "type" | "required"> & {
   options?: readonly string[]
@@ -17,9 +17,23 @@ type FormChoice = {
 }
 
 export type EmployeeForm = FormChoice & (
+  | { kind: "correspondence" }
   | { kind: CreatableKind }
   | { kind: "custom"; template: FormTemplate }
 )
+
+export const correspondenceForm: EmployeeForm = {
+  kind: "correspondence",
+  title: "نامه جدید",
+  description: "",
+  fields: [
+    { variable: "company", label: "شرکت گیرنده", type: "select", required: true },
+    { variable: "recipient", label: "گیرنده", type: "select", required: true },
+    { variable: "subject", label: "موضوع نامه", type: "text", required: true },
+    { variable: "body", label: "متن نامه", type: "textarea", required: true, minLength: 8 },
+    { variable: "needed", label: "مهلت پاسخ", type: "date", required: true },
+  ],
+}
 
 const amount: RequestField = { variable: "amount", label: "مبلغ برآوردی (تومان)", type: "amount", required: true }
 const needed: RequestField = { variable: "needed", label: "تاریخ مورد نیاز", type: "date", required: true }
@@ -105,6 +119,7 @@ export function inputErrors(form: EmployeeForm, values: Record<string, string>) 
 
 export function revisionForm(letter: Letter, user: User, templates: FormTemplate[]) {
   if (letter.requesterId !== user.id) return null
+  if (letter.kind === "correspondence" && letter.requestValues) return { form: correspondenceForm, values: letter.requestValues }
   if (letter.kind === "custom") {
     const template = letter.templateSnapshot ?? templates.find((item) => item.title === letter.formTitle && canFileForm(item, user))
     if (!template) return null
@@ -145,7 +160,25 @@ export function prepareRequest(form: EmployeeForm, user: User, values: Record<st
   return result
 }
 
-function prepareFromFields(form: EmployeeForm, user: User, values: Record<string, string>, today: typeof TODAY) {
+function prepareFromFields(form: EmployeeForm, user: User, values: Record<string, string>, today: typeof TODAY): Result<PreparedLetter> {
+  if (form.kind === "correspondence") {
+    const recipient = userById(values.recipient)
+    if (!recipient || recipient.companyId !== values.company || recipient.id === user.id) {
+      return { ok: false, error: "گیرنده‌ای از شرکت انتخاب‌شده تعیین کنید." }
+    }
+    const title = values.subject?.trim()
+    const body = values.body?.trim()
+    const due = Number(values.needed)
+    if (!title || !body || body.length < 8 || !Number.isInteger(due) || due < 1 || due > 30) {
+      return { ok: false, error: "موضوع، متن و مهلت پاسخ را تکمیل کنید." }
+    }
+    return { ok: true, message: "نامه آماده ارسال است.", letter: {
+      kind: "correspondence", title, body, requesterId: user.id, companyId: user.companyId,
+      summary: companies[recipient.companyId].name + " · " + recipient.name,
+      createdAt: today, deadline: day(due), priority: "normal",
+      steps: [makeStep("recipient", "بررسی نامه", "sequential", [recipient.id])],
+    } }
+  }
   if (form.kind === "custom") return prepareTemplate(form.template, user.id, values, today)
   if (form.kind === "leave") {
     return prepareLetter({

@@ -42,7 +42,7 @@ export function rulesForForm(form: FormTemplate): RouteRule[] {
   if (form.companyId === "farm" || form.companyId === "all") {
     rules.push({ id: "supervisor", title: "تأیید سرپرست سالن", kind: "supervisor", when: "always" })
   }
-  const managerTitle = { farm: "تأیید مدیر مجتمع", slaughter: "تأیید مدیر کشتارگاه", feed: "تأیید مدیر کارخانه خوراک", holding: "تأیید مدیر شرکت", all: "تأیید مدیر شرکت" }
+  const managerTitle = { breeder: "تأیید مدیر واحد مرغ مادر", farm: "تأیید مدیر مجتمع", slaughter: "تأیید مدیر کشتارگاه", feed: "تأیید مدیر کارخانه خوراک", holding: "تأیید مدیر شرکت", all: "تأیید مدیر شرکت" }
   rules.push({ id: "manager", title: managerTitle[form.companyId], kind: "company-manager", when: "always" })
   if (form.policy === "expense") {
     rules.push(

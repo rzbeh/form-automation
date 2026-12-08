@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { formatJalali, formatToman, TODAY } from "@/lib/dates"
+import { formatJalali, formatToman, TODAY, toFa } from "@/lib/dates"
 import {
   canEditForm,
   canFileForm,
@@ -53,11 +53,12 @@ function stamp(): string {
 }
 
 const spaces: { id: CompanyId | "all"; label: string }[] = [
+  { id: "breeder", label: "مرغ مادر" },
   { id: "farm", label: "مجتمع گوشتی" },
   { id: "feed", label: "کارخانه خوراک" },
   { id: "slaughter", label: "کشتارگاه" },
   { id: "holding", label: "ستاد هلدینگ" },
-  { id: "all", label: "هر چهار فضا" },
+  { id: "all", label: "همه شرکت‌ها" },
 ]
 
 export function FormEditor({ id }: { id: string }) {
@@ -67,7 +68,7 @@ export function FormEditor({ id }: { id: string }) {
   const draft = store.formDrafts.find((item) => item.id === id && canEditForm(user, item))
   const form = draft ?? published
   if (form && canEditForm(user, form)) {
-    return <GuidedForm key={`${user.id}/${id}`} form={form} advanced={<TemplateEditor form={form} />} />
+    return <GuidedForm key={`${user.id}/${id}`} form={form} advanced={(panel) => <TemplateEditor form={form} initialPanel={panel} />} />
   }
   if (form && canFileForm(form, user) && !validateForm(form)) {
     return <RequestEditor key={`${user.id}/${id}`} form={templateChoice(form)} />
@@ -80,7 +81,7 @@ export function FormEditor({ id }: { id: string }) {
   )
 }
 
-function TemplateEditor({ form }: { form: FormTemplate }) {
+function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPanel: string }) {
   const store = useStore()
   const user = store.currentUser
   const router = useRouter()
@@ -89,7 +90,7 @@ function TemplateEditor({ form }: { form: FormTemplate }) {
   const [amount, setAmount] = useState(145_000_000)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [previewId, setPreviewId] = useState("")
-  const [panel, setPanel] = useState("اطلاعات فرم")
+  const [panel, setPanel] = useState(initialPanel)
   const holding = user.companyId === "holding"
   const pool = store.users.filter((item) => form.companyId === "all" || item.companyId === form.companyId)
   const person = pool.some((item) => item.id === user.id) ? user.id : (pool[0]?.id ?? user.id)
@@ -99,7 +100,7 @@ function TemplateEditor({ form }: { form: FormTemplate }) {
   const rules = rulesForForm(form)
   const problem = validateForm(form)
   const unused = unusedFields(form)
-  const scope = form.companyId === "all" ? "هر چهار فضا" : companies[form.companyId].name
+  const scope = form.companyId === "all" ? "همه شرکت‌ها" : companies[form.companyId].name
 
   function save(next: FormTemplate) {
     store.saveDraft(next.route === form.route ? next : { ...next, policy: undefined })
@@ -344,7 +345,7 @@ function TemplateEditor({ form }: { form: FormTemplate }) {
         <section hidden={panel !== "متن نامه"}>
           <h2 className="mt-6 text-sm font-semibold">متن نامه</h2>
           <p className="mt-1 text-xs leading-6 text-muted-foreground">
-            متغیر را در جایی از متن بگذارید که موقع پر کردن فرم باید عوض شود. نام، سمت، شرکت و تاریخ را سامانه خودش می‌گذارد.
+            درج در متن
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             {[...SYSTEM_VARIABLES, ...form.fields.map((field) => field.variable)].filter(Boolean).map((key) => (
@@ -378,13 +379,13 @@ function TemplateEditor({ form }: { form: FormTemplate }) {
             <h2 className="text-sm font-semibold">مسیر</h2>
           </div>
           <p className="mt-1 text-xs leading-6 text-muted-foreground">
-            ایستگاه بالا اول اجرا می‌شود. اگر ثبت‌کننده خودش همان مسئول باشد، آن ایستگاه از مسیرش حذف می‌شود.
+            ترتیب امضاها
           </p>
           <ol className="mt-3 grid gap-2">
             {rules.map((rule, index) => (
               <li key={rule.id} className="rounded-2xl bg-[#f7f7f8] p-3 ring-1 ring-black/5">
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                  <Field label={whenLabel(rule.when)}>
+                  <Field label={toFa(index + 1) + " · " + whenLabel(rule.when)}>
                     <Input
                       value={rule.title}
                       onChange={(event) =>
@@ -397,10 +398,10 @@ function TemplateEditor({ form }: { form: FormTemplate }) {
                     />
                   </Field>
                   <div className="flex gap-2">
-                    <button type="button" className="h-10 rounded-xl bg-white px-3 text-xs ring-1 ring-black/10" onClick={() => moveRule(index, -1)}>
+                    <button type="button" className="h-10 rounded-xl bg-white px-3 text-xs ring-1 ring-black/10" disabled={index === 0} onClick={() => moveRule(index, -1)}>
                       بالاتر
                     </button>
-                    <button type="button" className="h-10 rounded-xl bg-white px-3 text-xs ring-1 ring-black/10" onClick={() => moveRule(index, 1)}>
+                    <button type="button" className="h-10 rounded-xl bg-white px-3 text-xs ring-1 ring-black/10" disabled={index === rules.length - 1} onClick={() => moveRule(index, 1)}>
                       پایین‌تر
                     </button>
                     <button
@@ -450,7 +451,7 @@ function TemplateEditor({ form }: { form: FormTemplate }) {
             <Mini onClick={() => addRule("company-manager", "always")}>مدیر شرکت</Mini>
             <Mini onClick={() => addRule("holding-pair", "above-company")}>ستاد بالای سقف شرکت</Mini>
             <Mini onClick={() => addRule("ceo", "above-group")}>مدیرعامل بالای سقف گروه</Mini>
-            <Mini onClick={() => addRule("person", "always")}>شخص مشخص</Mini>
+            <Mini onClick={() => addRule("person", "always")}>افزودن امضاکننده</Mini>
           </div>
         </section>
       </section>
@@ -458,7 +459,7 @@ function TemplateEditor({ form }: { form: FormTemplate }) {
       <aside className="grid gap-4">
         <section className="rounded-[22px] bg-white p-4 ring-1 ring-black/5">
           <h2 className="text-sm font-semibold">پیش‌نمایش مسیر</h2>
-          <p className="mt-1 text-xs leading-6 text-muted-foreground">مبلغ را عوض کنید تا دیده شود نامه کجا می‌ایستد.</p>
+
           <div className="mt-3">
             <Field label="اگر این شخص ثبت کند">
               <Select value={requester} onValueChange={(value) => setPreviewId(String(value ?? requester))}>

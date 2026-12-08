@@ -269,3 +269,31 @@ small.overdue { display: block; font-size: 10px; }
 .signer-list [data-status="active"] { color: #7f4c16; }
 .signer-list [data-status="approve"], .signer-list [data-status="acknowledge"] { color: #33653d; }
 .signer-list small { display: block; color: #5b6355; }
+
+/* The same destinations keep their labels on the desktop drawer and mobile bar. */
+.nav-full { display: none; }
+@media (min-width: 1150px) {
+  .desk-rail { width: 172px; align-items: stretch; padding: 22px 10px; }
+  .rail-link { width: 100%; flex-direction: row; justify-content: flex-start; gap: 12px; padding-inline: 14px; min-height: 46px; font-size: 13px; }
+  .rail-link[aria-current] { background: #dce9df; color: #204e42; box-shadow: none; }
+  .nav-full { display: inline; }
+  .nav-short { display: none; }
+}
+.desk-shortcuts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-block-end: 20px; }
+.desk-shortcuts a, .compose-entry { display: flex; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--desk-edge); background: white; border-radius: 14px; font-size: 15px; font-weight: 650; }
+.desk-shortcuts a:first-child, .compose-entry { color: #fff; background: #23594e; border-color: #23594e; }
+.desk-shortcuts a:hover, .compose-entry:hover { box-shadow: 0 2px 6px #26392b20; border-color: #679385; }
+.desk-shortcuts a > :last-child, .compose-entry > :last-child { margin-inline-start: auto; }
+.desk-shortcuts a > svg:last-child { width: 16px; }
+.compose-entry { margin-bottom: 22px; }
+@media (max-width: 600px) {
+  .desk-shortcuts { gap: 6px; }
+  .desk-shortcuts a { position: relative; flex-direction: column; justify-content: center; gap: 6px; padding: 12px 3px; font-size: 12px; }
+  .desk-shortcuts a > svg:last-child { display: none; }
+  .desk-shortcuts b { position: absolute; top: 4px; inset-inline-end: 8px; }
+}
+
+.board-section > summary { cursor: pointer; min-height: 44px; list-style: none; font-weight: 650; }
+.board-section > summary::-webkit-details-marker { display: none; }
+.board-section > summary svg:last-child { margin-inline-start: auto; }
+.board-section[open] > summary svg:last-child { transform: rotate(-90deg); }

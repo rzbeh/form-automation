@@ -2,7 +2,7 @@
 
 import {
   Archive, ArrowDownLeft, ArrowLeft, CalendarDays, CheckCheck, ChevronLeft,
-  CircleDot, Clock3, FolderOpen, Inbox, ListTodo, Plus, Route,
+  CircleDot, Clock3, FolderOpen, Inbox, ListTodo, MailPlus, ClipboardList, Route,
   type LucideIcon,
 } from "lucide-react"
 import Link from "next/link"
@@ -51,9 +51,15 @@ export function DashboardView() {
           <div className="range-switch" role="group" aria-label="بازه نمایش">
             {ranges.map((item) => <button key={item.id} aria-pressed={range === item.id} onClick={() => setRange(item.id)}>{item.label}</button>)}
           </div>
-          <Link className="primary-action" href="/letters/new"><Plus size={17} />ثبت درخواست</Link>
+
         </div>
       </header>
+
+      <nav className="desk-shortcuts" aria-label="کارهای روزانه">
+        <Link href="/letters/new?kind=correspondence"><MailPlus /><span>نامه جدید</span><ChevronLeft /></Link>
+        <Link href="/letters/new"><ClipboardList /><span>ارسال فرم</span><ChevronLeft /></Link>
+        <Link href="/cartable" onClick={() => setCartableTab("action")}><Inbox /><span>منتظر اقدام من</span><b>{toFa(personal.filter(letter => isActionable(letter, user.id)).length)}</b></Link>
+      </nav>
 
       {decision && <section className="decision-brief" aria-labelledby="decision-title">
         <div>
@@ -90,14 +96,14 @@ export function DashboardView() {
             <footer className="table-caption"><span>{toFa(Math.min(ordered.length, 5))} از {toFa(ordered.length)} نامه</span><span><CircleDot size={12} />ابتدا نامه‌های نیازمند اقدام</span></footer>
           </section>
 
-          <section className="board-section">
-            <div className="board-heading"><ListTodo size={19} /><h2>میز پیگیری</h2></div>
+          <details className="board-section">
+            <summary className="board-heading"><ListTodo size={19} />میز پیگیری<ChevronLeft size={16} /></summary>
             <div className="desk-board">
               <Lane title="منتظر من" tone="sage" letters={pending} />
               <Lane title="نزد همکاران" tone="blue" letters={moving} />
               <Lane title="بایگانی" tone="lilac" letters={archived} />
             </div>
-          </section>
+          </details>
         </div>
         <aside className="dashboard-side">
           <DeadlineCalendar key={user.id} letters={queue} />

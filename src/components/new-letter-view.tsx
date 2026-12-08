@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowLeft, ArrowRight, Eye, FolderOpen } from "lucide-react"
+import { ArrowLeft, ArrowRight, FolderOpen } from "lucide-react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState, type FormEvent } from "react"
@@ -9,7 +9,12 @@ import { FormIcon, FormsView, RequestSteps } from "@/components/forms-view"
 import { RequestReview } from "@/components/request-review"
 import { recordHref } from "@/lib/record-href"
 import { formatJalali, formatToman, parseAmount, TODAY, toFa } from "@/lib/dates"
-import { availableForms, inputErrors, prepareRequest, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
+import { availableForms, correspondenceForm, inputErrors, prepareRequest, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
+import { companies, companyOrder, users } from "@/lib/org"
 import { validateForm } from "@/lib/forms"
 import { useStore } from "@/lib/store"
 import type { Letter, PreparedLetter } from "@/lib/types"
@@ -21,7 +26,7 @@ export function NewLetterView() {
   const kind = params.get("kind")
   if (!templateId && !kind) return <FormsView choosing />
 
-  const form = availableForms(currentUser, forms).find((item) =>
+  const form = !templateId && kind === "correspondence" ? correspondenceForm : availableForms(currentUser, forms).find((item) =>
     templateId ? item.kind === "custom" && item.template.id === templateId : item.kind === kind
   )
   if (!form || (form.kind === "custom" && validateForm(form.template))) {
@@ -96,18 +101,27 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
     )
   }
 
+  const directoryOptions: Record<string, { value: string; label: string }[]> = {}
+  if (form.kind === "correspondence") {
+    const colleagues = users.filter(person => person.id !== currentUser.id)
+    directoryOptions.company = companyOrder.filter(id => colleagues.some(person => person.companyId === id))
+      .map(id => ({ value: id, label: companies[id].name }))
+    directoryOptions.recipient = colleagues.filter(person => person.companyId === values.company)
+      .map(person => ({ value: person.id, label: person.title + " · " + person.name }))
+  }
+
   return (
     <div className="request-workspace">
       <header className="request-heading">
         {revision ? <button className="quiet-link" type="button" onClick={onCancel}><ArrowRight size={14} />بازگشت به نامه</button> :
-          <Link href="/letters/new"><ArrowRight size={14} />انتخاب فرم دیگر</Link>}
+          <Link href="/letters/new"><ArrowRight size={14} />بازگشت</Link>}
         <h1 ref={heading} tabIndex={-1}>{revision ? `اصلاح ${form.title}` : form.title}</h1>
       </header>
       {!revision && <RequestSteps current={2} />}
       <form className="surface request-form" onSubmit={preview} noValidate>
         <header className="request-form-head">
           <FormIcon kind={form.kind} />
-          <div><h2>اطلاعات درخواست</h2><p>درخواست‌کننده · {currentUser.name}</p></div>
+          <div><h2>{form.kind === "correspondence" ? "مشخصات نامه" : "اطلاعات درخواست"}</h2><p>درخواست‌کننده · {currentUser.name}</p></div>
         </header>
         <div className="request-fields">
           {form.fields.map((field) => (
@@ -116,8 +130,12 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
               field={field}
               value={values[field.variable] ?? ""}
               error={errors[field.variable]}
+              choices={directoryOptions[field.variable]}
+              disabled={form.kind === "correspondence" && field.variable === "recipient" && !values.company}
               onChange={(value) => {
-                setValues((current) => ({ ...current, [field.variable]: value }))
+                setValues(current => form.kind === "correspondence" && field.variable === "company"
+                  ? { ...current, company: value, recipient: "" }
+                  : { ...current, [field.variable]: value })
                 setErrors((current) => ({ ...current, [field.variable]: "" }))
                 setProblem("")
               }}
@@ -126,8 +144,8 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
         </div>
         {problem && <p className="request-error" role="alert">{problem}</p>}
         <footer className="request-actions">
-          <span><Eye size={15} />مرحله بعد، بازبینی متن نهایی</span>
-          <button type="submit" className="primary-action">بازبینی درخواست<ArrowLeft size={16} /></button>
+
+          <Button type="submit" className="primary-action">بازبینی و ارسال<ArrowLeft size={16} /></Button>
         </footer>
       </form>
     </div>
@@ -137,11 +155,13 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
 type FieldProps = {
   field: RequestField
   value: string
+  choices?: { value: string; label: string }[]
+  disabled?: boolean
   error?: string
   onChange: (value: string) => void
 }
 
-export function EmployeeField({ field, value, error, onChange }: FieldProps) {
+export function EmployeeField({ field, value, error, choices, disabled, onChange }: FieldProps) {
   const id = `request-${field.variable}`
   const amount = field.type === "amount" ? parseAmount(value) : null
   const hint = amount ? formatToman(amount) : ""
@@ -156,20 +176,21 @@ export function EmployeeField({ field, value, error, onChange }: FieldProps) {
   const select = field.type === "date" || field.type === "select"
   return (
     <div className={`request-field ${field.type === "textarea" ? "wide-field" : ""}`}>
-      <label htmlFor={id}>{field.label}{!field.required && <small>اختیاری</small>}</label>
+      <Label htmlFor={id}>{field.label}{!field.required && <small>اختیاری</small>}</Label>
       {select ? (
-        <select {...props} onChange={(event) => onChange(event.target.value)}>
+        <select {...props} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
           <option value="">{field.type === "date" ? "انتخاب تاریخ" : "انتخاب کنید"}</option>
           {field.type === "date"
             ? Array.from({ length: 30 }, (_, i) => (
                 <option key={i + 1} value={i + 1}>{formatJalali({ ...TODAY, d: i + 1 })}</option>
               ))
-            : field.options?.filter(Boolean).map((option) => <option key={option} value={option}>{option}</option>)}
+            : (choices ?? field.options?.filter(Boolean).map(option => ({ value: option, label: option })))
+              ?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
       ) : field.type === "textarea" ? (
-        <textarea {...props} rows={3} onChange={(event) => onChange(event.target.value)} />
+        <Textarea {...props} rows={3} onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <input {...props} type="text"
+        <Input {...props} type="text"
           inputMode={field.type === "amount" || field.integer ? "numeric" : field.type === "number" ? "decimal" : "text"}
           onChange={(event) => onChange(event.target.value)} />
       )}

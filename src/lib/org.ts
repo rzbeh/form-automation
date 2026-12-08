@@ -35,6 +35,7 @@ export const companies: Record<CompanyId, Company> = {
     full: "کارخانه خوراک دام و طیور نامی",
     place: "واحد تولید دان",
   },
+  breeder: { id: "breeder", name: "مرغ مادر", full: "واحد مرغ مادر", place: "مزرعه مرغ مادر" },
   slaughter: {
     id: "slaughter",
     name: "کشتارگاه",
@@ -43,10 +44,10 @@ export const companies: Record<CompanyId, Company> = {
   },
 }
 
-export const companyOrder: CompanyId[] = ["farm", "feed", "slaughter", "holding"]
+export const companyOrder: CompanyId[] = ["farm", "breeder", "feed", "slaughter", "holding"]
 
 export const companyManager: Record<CompanyId, string> = {
-  farm: "kamran", feed: "bahram", slaughter: "javad", holding: "amirhossein",
+  breeder: "breeder-manager", farm: "kamran", feed: "bahram", slaughter: "javad", holding: "amirhossein",
 }
 
 export function managesCompany(user: User) {
@@ -61,6 +62,10 @@ export const users: User[] = [
   { id: "niloofar", name: "نیلوفر اسدی", title: "دامپزشک مجتمع", companyId: "farm", bg: "#f8efe4", fg: "#8a5a12" },
   { id: "parisa", name: "پریسا نعمتی", title: "مسئول مالی مجتمع", companyId: "farm", bg: "#f3e8f6", fg: "#7a3472" },
   { id: "kianoush", name: "کیانوش مرادی", title: "مسئول تدارکات", companyId: "farm", bg: "#e8eef2", fg: "#245066" },
+  { id: "feed-office", name: "کارمند نمونه کارخانه", title: "کارمند دفتر کارخانه", companyId: "feed", bg: "#efe8dc", fg: "#6a4b22" },
+  { id: "slaughter-office", name: "کارمند نمونه کشتارگاه", title: "کارمند دفتر کشتارگاه", companyId: "slaughter", bg: "#f8e8e4", fg: "#8a3d2f" },
+  { id: "breeder-office", name: "کارمند نمونه مرغ مادر", title: "کارمند دفتر مزرعه", companyId: "breeder", bg: "#e7f3ee", fg: "#0f6b45" },
+  { id: "breeder-manager", name: "مسئول نمونه مرغ مادر", title: "مدیر واحد مرغ مادر", companyId: "breeder", bg: "#e7f3ee", fg: "#0f6b45" },
   { id: "bahram", name: "بهرام قاسمی", title: "مدیر کارخانه خوراک", companyId: "feed", bg: "#efe8dc", fg: "#6a4b22" },
   { id: "javad", name: "جواد صالحی", title: "مدیر کشتارگاه", companyId: "slaughter", bg: "#f8e8e4", fg: "#8a3d2f" },
   { id: "homayoun", name: "همایون راد", title: "معاون مالی", companyId: "holding", bg: "#e8e8f4", fg: "#33336e" },

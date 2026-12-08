@@ -57,7 +57,7 @@ export function letterActivity(letter: Letter, actorId: string, action: Decision
   const item = letter.thread.findLast((event) => event.userId === actorId && event.action === action)
   const detail = action === "register" && letter.amount != null ? `مبلغ درخواست ${formatToman(letter.amount)} است.` : item?.text
   const stage = before && action !== "note" ? activeStep(before)?.title : undefined
-  return { ...eventStamp(), ...letterSubject(letter), actorId, action: letter.kind === "incoming" && action === "approve" ? "respond" : action,
+  return { ...eventStamp(), ...letterSubject(letter), actorId, action: (letter.kind === "incoming" || letter.kind === "correspondence") && action === "approve" ? "respond" : action,
     stage, detail, outcome: action === "note" ? undefined : letterDestination(letter) }
 }
 
@@ -79,7 +79,7 @@ export function existingLetterActivity(letters: Letter[]): Activity[] {
       const decision = match >= 0 ? decisions.splice(match, 1)[0] : undefined
       const action = item.action ?? decision?.action ?? "history"
       result.push({ ...subject, id: `${letter.id}/thread/${i}`, actorId: item.userId,
-        action: letter.kind === "incoming" && action === "approve" ? "respond" : action, detail: item.text, at: item.at, time: item.time ?? decision?.time })
+        action: (letter.kind === "incoming" || letter.kind === "correspondence") && action === "approve" ? "respond" : action, detail: item.text, at: item.at, time: item.time ?? decision?.time })
     }
     for (const [i, d] of decisions.entries()) {
       result.push({ ...subject, id: `${letter.id}/decision/${i}`, actorId: d.userId,

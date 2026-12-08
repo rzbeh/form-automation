@@ -43,7 +43,7 @@ export function RequestReview({ letter, originalCode, original, attachments, onE
     <div className="request-workspace">
       <header className="request-heading">
         <h1 tabIndex={-1} ref={title}>بازبینی و ارسال</h1>
-        <p>متن زیر برای گیرنده فرستاده می‌شود. پیش از تأیید می‌توانید آن را ویرایش کنید.</p>
+
       </header>
       {amountChanged && <p className="surface px-4 py-3 text-sm leading-7">
         برآورد قبلی {formatToman(original.amount!)} بود. <strong>برآورد اصلاح‌شده {formatToman(letter.amount!)} است.</strong>

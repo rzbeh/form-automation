@@ -37,6 +37,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { recordHref } from "@/lib/record-href"
 import { DeskSearch } from "@/components/desk-search"
 import {
   Sheet,
@@ -54,14 +55,15 @@ import { useStore } from "@/lib/store"
 const nav = [
   { href: "/", label: "میز کار", short: "میز", icon: LayoutDashboard, tab: null },
   { href: "/cartable", label: "کارتابل", short: "کارتابل", icon: Inbox, tab: "action" as const },
-  { href: "/letters/new", label: "ثبت درخواست", short: "درخواست", icon: PenLine, tab: null },
+  { href: "/letters/new", label: "نامه و فرم جدید", short: "ثبت جدید", icon: PenLine, tab: null },
   { href: "/forms", label: "فرم‌های من", short: "فرم‌ها", icon: Blocks, tab: null },
   { href: "/cartable", label: "بایگانی", short: "بایگانی", icon: Archive, tab: "archive" as const },
   { href: "/activity", label: "گزارش فعالیت‌ها", short: "گزارش", icon: History, tab: null },
 ]
 
 const tenantGroups: { id: CompanyId; caption: string }[] = [
-  { id: "holding", caption: "مستأجر مادر" },
+  { id: "holding", caption: "دفتر مرکزی" },
+  { id: "breeder", caption: "واحد مرغ مادر" },
   { id: "farm", caption: "شرکت تابعه · واحد پرورش" },
   { id: "feed", caption: "شرکت تابعه · واحد تولید دان" },
   { id: "slaughter", caption: "شرکت تابعه · واحد کشتار" },
@@ -177,37 +179,28 @@ export function Shell({ children }: { children: ReactNode }) {
         <SheetContent side="left" className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle>مسیر جلسه</SheetTitle>
-            <SheetDescription>
-              برای دنبال کردن یک نامه، از فهرست بالای صفحه نقش فردی را انتخاب کنید که باید اقدام بعدی را انجام دهد.
-            </SheetDescription>
+            <SheetDescription className="sr-only">انتخاب سناریو و نقش نمونه</SheetDescription>
           </SheetHeader>
-          <ol className="grid gap-4 px-4 pb-6 text-sm leading-7">
-            <li>
-              <b>تصمیم درباره خرید دان.</b> پیش‌فاکتور ۱۸۰ تن دان و نظر مالی و بازرگانی را ببینید. خرید را تأیید کنید یا برای اصلاح مبلغ به کامران برگردانید.
-              <Link className="quiet-link mt-2" href="/demo/ceo" onClick={() => setGuideOpen(false)}>شروع دموی مدیرعامل</Link>
-            </li>
-            <li>
-              <b>ساخت فرم با نقش کامران.</b> در «فرم‌های من» کنار فرم تعمیر سالن «ساخت فرم مشابه» را بزنید. «نام دستگاه» را اضافه کنید و در بازبینی مسیر تأیید را با دو مبلغ مقایسه کنید. پس از انتشار، با نقش سارا درخواست را تکمیل و بازبینی کنید.
-            </li>
-            <li>
-              <b>مرخصی.</b> رضا درخواست سه روزه سارا را تأیید یا برای اصلاح برمی‌گرداند. بعد از تأیید، نامه روی میز کامران می‌نشیند.
-            </li>
-            <li>
-              <b>خرید دان زیر سقف.</b> الهام جعفری چهل تن دان رشد را از نظر جیره می‌بیند. مسیر داخل مجتمع می‌ماند و به کارخانه خوراک می‌رسد.
-            </li>
-            <li>
-              <b>خرید دان بالای سقف.</b> همایون راد و شهرام نیک‌پور هر دو باید خرید ۸۶۰ میلیونی را تأیید کنند. تا هر دو امضا نکنند مدیرعامل چیزی روی میز ندارد. بعد از هر دو، نامه به امیرحسین نامی می‌رسد.
-            </li>
-            <li>
-              <b>واکسن.</b> نیلوفر و پریسا هم‌زمان کسری نیوکاسل را می‌بینند. رد دامپزشک کل درخواست را می‌بندد.
-            </li>
-            <li>
-              <b>نامه وارده.</b> شماره ۱۴۰۵/و/۱۲۴۸ از اداره دامپزشکی روی میز نیلوفر است. کامران فقط رونوشت دارد.
-            </li>
-            <li>
-              <b>ابلاغ ستاد.</b> کامران، بهرام و جواد باید رویت کنند. مدیرعامل آن را در ارسالی‌ها می‌بیند و صف روزانه مزارع جدا می‌ماند.
-            </li>
-          </ol>
+          <div className="grid gap-2 px-4 pb-6">
+            <Link className="compose-entry" href="/demo/ceo" onClick={() => setGuideOpen(false)}>دموی مدیرعامل<ChevronDown /></Link>
+            {[
+              ["ساخت فرم", "kamran", "/forms"],
+              ["مرخصی سالن", "reza", recordHref("letters", "leave-sara")],
+              ["خرید دان داخل شرکت", "elham", recordHref("letters", "feed-small")],
+              ["خرید دان ستاد", "homayoun", recordHref("letters", "feed-large")],
+              ["کسری واکسن", "niloofar", recordHref("letters", "vaccine-nd")],
+              ["نامه وارده", "niloofar", recordHref("letters", "incoming-vet")],
+              ["ابلاغ ستاد", "kamran", recordHref("letters", "directive-ceiling")],
+            ].map(([label, role, href]) => (
+              <Link key={href + role} className="managed-row" href={href} onClick={() => {
+                store.setUser(role)
+                setGuideOpen(false)
+              }}>
+                <Avatar userId={role} size="sm" />
+                <div><strong>{label}</strong><small>{store.users.find(person => person.id === role)?.name}</small></div>
+              </Link>
+            ))}
+          </div>
         </SheetContent>
       </Sheet>
 
@@ -250,7 +243,7 @@ function DeskLinks({ main }: { main: RefObject<HTMLElement | null> }) {
       <Link key={item.label} href={item.href} className="rail-link" aria-label={item.label}
         aria-current={navActive(item, pathname, cartableTab) ? "page" : undefined}
         onClick={() => { if (item.tab) setCartableTab(item.tab) }}>
-        <Icon size={18} strokeWidth={1.75} /><span>{item.short}</span>
+        <Icon size={18} strokeWidth={1.75} /><span className="nav-short">{item.short}</span><span className="nav-full">{item.label}</span>
       </Link>
     )
   })

@@ -17,6 +17,7 @@ const symbols: Record<LetterKind, { icon: LucideIcon; tone: string }> = {
   vaccine: { icon: Syringe, tone: "lilac" },
   incoming: { icon: MailOpen, tone: "blue" },
   directive: { icon: Megaphone, tone: "clay" },
+  correspondence: { icon: MailOpen, tone: "sage" },
   custom: { icon: FileText, tone: "blue" },
 }
 

@@ -2,10 +2,11 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { TODAY } from "./dates"
 import { fileTemplate, initialForms, prepareTemplate, renderTemplate, rulesForForm, stepsForForm, validateForm } from "./forms"
-import { availableForms, inputErrors, prepareRequest, revisionForm } from "./employee-forms"
+import { correspondenceForm, availableForms, inputErrors, prepareRequest, revisionForm } from "./employee-forms"
 import { addSuggestedField, adoptSeedPolicy, copyForm, exampleValues, removeSuggestedField, startFromPreset, starters, suggestedFields } from "./form-builder"
 import { userById } from "./org"
-import { registerLetter } from "./workflow"
+import { isActionable } from "./selectors"
+import { act, registerLetter, resubmit } from "./workflow"
 import { letterIdentity } from "./identity"
 import { initialLetters } from "./seed"
 
@@ -163,4 +164,46 @@ test("the leave starter includes a selected cover in the letter and checks the d
   assert.match(result.letter.body, /نام همکار جایگزین: رضا مرادی/)
   assert.deepEqual(result.letter.steps.map((s) => s.assigneeIds), [["reza"], ["kamran"]])
   assert.equal(prepareTemplate(draft, "sara", { ...values, پایان: "۱۶" }, TODAY).ok, false)
+})
+
+test("employees send letters within and across companies and revise a returned letter", () => {
+  const author = userById("feed-office")!
+  const values = { company: "slaughter", recipient: "javad", subject: "هماهنگی ارسال", body: "زمان دریافت بار را اعلام کنید.", needed: "18" }
+  const prepared = prepareRequest(correspondenceForm, author, values)
+  assert.ok(prepared.ok)
+  const sent = registerLetter([], prepared.letter)
+  assert.equal(sent.companyId, "feed")
+  assert.equal(isActionable(sent, "javad"), true)
+  assert.equal(isActionable(sent, author.id), false)
+  assert.equal(act(sent, "javad", "approve", "", TODAY).ok, false)
+  const returned = act(sent, "javad", "return", "زمان ارسال مشخص شود.", TODAY)
+  assert.ok(returned.ok)
+  const edit = revisionForm(returned.letter, author, [])
+  assert.deepEqual(edit?.values, values)
+  const revised = prepareRequest(correspondenceForm, author, { ...values, body: "ارسال برای ساعت هشت هماهنگ شده است." })
+  assert.ok(revised.ok)
+  const again = resubmit(returned.letter, author.id, revised.letter, TODAY)
+  assert.ok(again.ok)
+  const reply = act(again.letter, "javad", "approve", "دریافت بار هماهنگ شد.", TODAY)
+  assert.ok(reply.ok)
+  assert.equal(reply.letter.status, "done")
+  assert.equal(reply.letter.code, sent.code)
+  assert.equal(reply.letter.thread.at(-1)?.text, "دریافت بار هماهنگ شد.")
+  assert.equal(prepareRequest(correspondenceForm, author, { ...values, company: "feed" }).ok, false)
+  assert.equal(prepareRequest(correspondenceForm, author, { ...values, company: "feed", recipient: "bahram" }).ok, true)
+})
+
+test("a farm form follows its published signer order across company desks", () => {
+  const template = startFromPreset("general", userById("kamran")!)
+  template.policy = undefined
+  template.route = [
+    { id: "farm", title: "امضای مجتمع", kind: "person", when: "always", userId: "kamran" },
+    { id: "office", title: "امضای دفتر مرکزی", kind: "person", when: "always", userId: "mina" },
+  ]
+  const filed = fileTemplate([], template, "sara", { شرح: "هماهنگی انتقال تجهیزات" }, TODAY)
+  assert.ok(filed.ok)
+  assert.ok(!isActionable(filed.letter, "mina"))
+  const signed = act(filed.letter, "kamran", "approve", "", TODAY)
+  assert.ok(signed.ok)
+  assert.ok(isActionable(signed.letter, "mina"))
 })

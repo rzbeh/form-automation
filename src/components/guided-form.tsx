@@ -6,23 +6,25 @@ import { useRouter } from "next/navigation"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import { RequestSteps } from "@/components/forms-view"
+import { Button } from "@/components/ui/button"
 import { LetterDocument } from "@/components/letter-document"
 import { EmployeeField } from "@/components/new-letter-view"
 import { RoutePreview } from "@/components/route-preview"
 import { useAddedQuestionFocus } from "@/components/use-added-question-focus"
 import { formatToman, TODAY } from "@/lib/dates"
 import { addSuggestedField, addWrittenQuestion, builderSteps, exampleAmounts, exampleValues, removeSuggestedField, suggestedFields } from "@/lib/form-builder"
-import { policyNames, prepareTemplate, routeSummary } from "@/lib/forms"
-import { companies, COMPANY_CEILING, GROUP_CEILING } from "@/lib/org"
+import { policyNames, prepareTemplate } from "@/lib/forms"
+import { companies } from "@/lib/org"
 import { useStore } from "@/lib/store"
 import type { FormTemplate } from "@/lib/types"
 
-export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: ReactNode }) {
+export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (panel: string) => ReactNode }) {
   const store = useStore()
   const router = useRouter()
   const heading = useRef<HTMLHeadingElement>(null)
   const { focusAfterAdd, questionRef } = useAddedQuestionFocus()
   const [screen, setScreen] = useState<"questions" | "review" | "advanced">("questions")
+  const [panel, setPanel] = useState("اطلاعات فرم")
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [problem, setProblem] = useState("")
   const [newLabel, setNewLabel] = useState("")
@@ -96,7 +98,7 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: R
         {screen !== "review" && (
           <div className="builder-toolbar-actions">
             {screen === "questions" ? (
-              <button type="button" className="builder-settings" onClick={() => { setProblem(""); setScreen("advanced") }}>
+              <button type="button" className="builder-settings" onClick={() => { setProblem(""); setPanel("اطلاعات فرم"); setScreen("advanced") }}>
                 <Settings size={17} aria-hidden="true" />تنظیمات پیشرفته
               </button>
             ) : (
@@ -112,15 +114,15 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: R
         {screen !== "review" && problem && <div role="alert" className="request-error">{problem}</div>}
       </header>
       <RequestSteps current={screen === "review" ? 3 : 2} labels={builderSteps} label="مراحل ساخت فرم" />
-      {screen === "advanced" ? advanced : screen === "questions" ? (
+      {screen === "advanced" ? advanced(panel) : screen === "questions" ? (
         <div className="builder-grid">
           <section className="surface builder-panel">
             <div className="request-field mb-6">
               <label htmlFor="form-title">نام فرم</label>
               <input id="form-title" value={form.title} onChange={(e) => updateForm({ ...form, title: e.target.value })} />
             </div>
-            <h2><ClipboardList size={18} />فرم کارکنان</h2>
-            <p className="builder-hint">پاسخ‌ها برای نمایش نمونه هستند. کارکنان این فرم را خالی دریافت می‌کنند.</p>
+            <h2><ClipboardList size={18} />پیش‌نمایش فرم کارکنان</h2>
+
             <div className="request-fields mt-5">
               {form.fields.map((field) => <div key={field.id} ref={questionRef} data-question-id={field.id} className={field.type === "textarea" ? "wide-field" : ""}>
                 <EmployeeField field={field} value={sample[field.variable] ?? ""} onChange={(value) => {
@@ -171,9 +173,10 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: R
                   {Object.entries(policyNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
                 </select>
               </div>
-              <p className="builder-hint">{form.policy === "expense"
-                ? `بالاتر از ${formatToman(COMPANY_CEILING)} تأیید مالی و بازرگانی ستاد و بالاتر از ${formatToman(GROUP_CEILING)} تأیید مدیرعامل هم لازم است.`
-                : routeSummary(form)}</p>
+              {preview.ok && <div className="my-4"><RoutePreview steps={preview.letter.steps} /></div>}
+              <Button variant="outline" type="button" onClick={() => { setProblem(""); setPanel("تأییدکنندگان"); setScreen("advanced") }}>
+                <Route />ویرایش ترتیب امضاها
+              </Button>
             </section>
           </aside>
         </div>
@@ -205,7 +208,7 @@ export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: R
         </p>}
         <footer className="builder-actions">
           <button type="button" className="quiet-link" onClick={() => setScreen("questions")}><ArrowRight size={15} />ویرایش فرم</button>
-          <span className="text-xs text-muted-foreground">کارکنان نسخهٔ جدید را پس از انتشار می‌بینند.</span>
+
           <button type="button" className="primary-action" disabled={publishing || !preview.ok} onClick={publish}><Check size={16} />تأیید و انتشار</button>
         </footer>
       </>}

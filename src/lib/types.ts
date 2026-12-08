@@ -1,8 +1,8 @@
-export type CompanyId = "holding" | "farm" | "feed" | "slaughter"
+export type CompanyId = "holding" | "farm" | "feed" | "slaughter" | "breeder"
 
 export type Jalali = { y: number; m: number; d: number }
 
-export type LetterKind = "leave" | "feed" | "vaccine" | "incoming" | "directive" | "custom"
+export type LetterKind = "leave" | "feed" | "vaccine" | "incoming" | "directive" | "correspondence" | "custom"
 
 export type Priority = "normal" | "urgent" | "immediate"
 

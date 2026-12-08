@@ -179,3 +179,14 @@ test("creating a feed request below the ceiling does not involve the holding", (
   assert.equal(result.letter.steps[0]?.status, "active")
   assert.equal(result.letter.steps[0]?.assigneeIds[0], "elham")
 })
+
+test("the farm manager's leave goes to headquarters with HR copied", () => {
+  const result = createLetter([], {
+    kind: "leave", requesterId: "kamran", start: day(17), end: day(18),
+    leaveType: "استحقاقی", cover: "", reason: "درخواست مرخصی برای امور شخصی",
+  }, TODAY)
+  assert.ok(result.ok)
+  assert.ok(isActionable(result.letter, "amirhossein"))
+  assert.ok(!isActionable(result.letter, "kamran"))
+  assert.ok(result.letter.steps.some(step => step.mode === "cc" && step.assigneeIds.includes("mina")))
+})

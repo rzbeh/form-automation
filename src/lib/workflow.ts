@@ -44,7 +44,7 @@ function thread(
 }
 
 export function canCreate(userId: string, kind: CreatableKind): boolean {
-  if (kind === "leave") return userId === "sara" || userId === "reza"
+  if (kind === "leave") return userId === "sara" || userId === "reza" || userId === "kamran"
   if (kind === "feed") return userId === "kamran" || userId === "elham"
   return userId === "reza" || userId === "niloofar"
 }
@@ -56,10 +56,14 @@ export function buildSteps(
 ): Step[] {
   if (kind === "leave") {
     const steps: Step[] = []
-    if (requesterId !== "reza") {
-      steps.push(makeStep("supervisor", "تأیید سرپرست سالن", "sequential", ["reza"]))
+    if (requesterId === "kamran") {
+      steps.push(makeStep("holding-manager", "تأیید مرخصی مدیر مجتمع", "sequential", ["amirhossein"]))
+    } else {
+      if (requesterId !== "reza") {
+        steps.push(makeStep("supervisor", "تأیید سرپرست سالن", "sequential", ["reza"]))
+      }
+      steps.push(makeStep("farm-manager", "تأیید مدیر مجتمع", "sequential", ["kamran"]))
     }
-    steps.push(makeStep("farm-manager", "تأیید مدیر مجتمع", "sequential", ["kamran"]))
     steps.push(makeStep("hr-cc", "رونوشت منابع انسانی ستاد", "cc", ["mina"], "done"))
     return steps
   }
@@ -244,7 +248,7 @@ export function act(
     return { ok: false, error: "این نامه رد یا برگشت ندارد." }
   }
 
-  if ((action === "reject" || action === "return" || (action === "approve" && letter.kind === "incoming")) && trimmed.length < 3) {
+  if ((action === "reject" || action === "return" || (action === "approve" && (letter.kind === "incoming" || letter.kind === "correspondence"))) && trimmed.length < 3) {
     return { ok: false, error: "دلیل را کوتاه ننویسید." }
   }
 
@@ -444,6 +448,7 @@ function codePrefix(kind: LetterKind): string {
   if (kind === "leave") return "MR"
   if (kind === "feed") return "DN"
   if (kind === "vaccine") return "DR"
+  if (kind === "correspondence") return "LT"
   if (kind === "custom") return "FR"
   if (kind === "incoming") return "IN"
   return "ST"
