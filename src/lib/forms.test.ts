@@ -3,7 +3,7 @@ import test from "node:test"
 import { TODAY } from "./dates"
 import { fileTemplate, initialForms, prepareTemplate, renderTemplate, rulesForForm, stepsForForm, validateForm } from "./forms"
 import { correspondenceForm, availableForms, inputErrors, prepareRequest, revisionForm } from "./employee-forms"
-import { addSuggestedField, addWrittenQuestion, adoptSeedPolicy, blankForm, copyForm, exampleValues, removeSuggestedField, startFromPreset, starters, suggestedFields } from "./form-builder"
+import { addSuggestedField, addWrittenQuestion, adoptSeedPolicy, blankForm, copyForm, exampleValues, deleteQuestion, startFromPreset, starters, suggestedFields, updateQuestion } from "./form-builder"
 import { changeOrganization, initialOrganization, makeDirectory, userById } from "./org"
 import { isActionable } from "./selectors"
 import { act, registerLetter, resubmit } from "./workflow"
@@ -155,7 +155,7 @@ test("copying repair and adding equipment preserves the original and uses real a
   assert.equal(original.fields.length, 3)
   assert.equal(original.body.includes("{{دستگاه}}"), false)
   const added = draft.fields.find((f) => f.variable === equipment.variable)!
-  assert.deepEqual(removeSuggestedField(draft, added), copied)
+  assert.deepEqual(deleteQuestion(draft, added), copied)
   for (const [amount, groups] of [[145_000_000, 2], [200_000_000, 2], [250_000_000, 3], [500_000_001, 4]]) {
     const result = prepareTemplate(draft, "sara", exampleValues(draft, amount), TODAY)
     assert.ok(result.ok)
@@ -273,4 +273,17 @@ test("only future forms use the configurable finance ceilings and the last admin
   const repair = initialForms().find((form) => form.id === "repair")!
   assert.ok(!stepsForForm(repair, "sara", 150_000_000).some((step) => step.id === "holding"))
   assert.ok(stepsForForm(repair, "sara", 150_000_000, directory).some((step) => step.id === "holding"))
+})
+
+test("editing or deleting an existing question updates its references without damaging other fields", () => {
+  const draft = startFromPreset("general", userById("kamran")!)
+  const field = draft.fields[0]
+  draft.body += "\n" + field.label + ": {{شرح}}\n{{نام}} در بخش {{شرکت}}"
+  const revised = updateQuestion(draft, field, { ...field, variable: "جزئیات", label: "جزئیات درخواست" })
+  assert.equal(revised.fields[0].id, field.id)
+  assert.ok(revised.body.includes("جزئیات درخواست: {{جزئیات}}"))
+  assert.ok(!revised.body.includes("{{شرح}}"))
+  const removed = deleteQuestion(revised, revised.fields[0])
+  assert.ok(!removed.body.includes("{{جزئیات}}"))
+  assert.ok(removed.body.includes("{{نام}} در بخش {{شرکت}}"))
 })

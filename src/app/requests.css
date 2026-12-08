@@ -91,74 +91,20 @@
 .review-delivery details { margin-top: 13px; }
 .review-delivery summary { color: var(--primary); }
 .review-delivery .route-preview { margin-top: 12px; }
-.editor-sections { display: flex; gap: 4px; flex-wrap: wrap; background: var(--muted); border-radius: 10px; padding: 5px; margin-top: 18px; }
-.editor-sections button { border-radius: 7px; padding: 7px 11px; font-size: 12px; }
-.editor-sections button[aria-pressed="true"] { color: var(--primary-foreground); background: var(--primary); }
 .manager-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .manager-heading a.primary-action { color: var(--primary-foreground); text-decoration: none; }
-.builder-toolbar {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 5;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 12px;
-  padding-block: 6px 10px;
-  border-bottom: 1px solid var(--desk-edge);
-  background: var(--desk-canvas);
-}
-.builder-toolbar .primary-action { min-height: 44px; white-space: nowrap; }
-.builder-toolbar-actions { display: flex; align-items: center; gap: 8px; }
-.builder-settings, .field-delete {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px solid;
-  font-weight: 600;
-}
-.builder-settings {
-  min-height: 44px; padding-inline: 12px; border-color: var(--input); border-radius: 10px;
-  background: var(--sheet); color: var(--desk-ink); font-size: 13px;
-}
-.builder-settings:hover { background: var(--accent); border-color: var(--ring); }
-.field-delete {
-  min-height: 36px; padding-inline: 10px; border-color: #e4c4bd; border-radius: 8px;
-  background: var(--destructive-surface); color: var(--destructive); font-size: 12px;
-}
-.field-delete:hover { background: #f7e2dc; border-color: #c98c7f; }
-.builder-toolbar .request-error { grid-column: 1 / -1; margin: 0; }
-@media (max-width: 600px) {
-  .builder-toolbar-actions { grid-column: 1 / -1; justify-content: space-between; }
-  .builder-toolbar > :first-child { grid-column: 1 / -1; }
-  .field-delete { min-height: 44px; }
-}
-@media (max-width: 380px) {
-  .builder-toolbar h1 { font-size: 21px; }
-}
-.builder-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 31%); gap: 16px; align-items: start; }
 .builder-panel { padding: clamp(17px, 2vw, 28px); }
 .builder-panel h2 { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 720; }
 .builder-panel h2 svg { color: var(--primary); }
-.builder-side { display: grid; gap: 12px; min-width: 0; }
 .builder-hint, .managed-row small { display: block; color: var(--desk-muted); font-size: 12px; line-height: 1.9; margin-top: 5px; }
 .managed-row { display: flex; align-items: center; gap: 8px; padding-block: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--desk-line); }
 .managed-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .managed-row>div { flex: 1 1 170px; min-width: 0; overflow-wrap: anywhere; }
 .managed-row strong { font-size: 14px; }
 .managed-row small { margin: 0; }
-.builder-add, .builder-remove, .builder-amounts button { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; }
-.builder-add { min-height: 40px; padding: 7px 12px; background: var(--muted); border: 1px solid var(--desk-edge); border-radius: 9px; color: var(--desk-ink); }
-.builder-add:hover { background: var(--accent); }
-.builder-remove { margin-top: 5px; padding: 4px 0; color: var(--desk-muted); }
 .builder-amounts { display: flex; flex-wrap: wrap; gap: 5px; }
 .builder-amounts button { min-height: 33px; border: 1px solid var(--desk-edge); border-radius: 8px; padding: 4px 8px; }
 .builder-amounts button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
-.builder-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; padding-block: 14px 0; border-top: 1px solid var(--desk-edge); }
-.builder-actions button { min-height: 42px; }
-@media (max-width: 800px) {
-  .builder-grid { grid-template-columns: minmax(0,1fr); }
-}
 @media (max-width: 700px) {
   .form-choices { grid-template-columns: 1fr; }
   .request-workspace { gap: 13px; }

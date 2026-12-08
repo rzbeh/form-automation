@@ -1,261 +1,239 @@
 "use client"
 
-import { ArrowRight, Check, ClipboardList, Eye, ListPlus, Plus, Route, Settings, X } from "lucide-react"
+import { ArrowLeft, ArrowRight, Check, FileText, Route, Settings2, Trash2 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { toast } from "sonner"
+import { BuilderApprovals } from "@/components/builder-approvals"
+import { BuilderField, BuilderQuestions } from "@/components/builder-questions"
 import { RequestSteps } from "@/components/forms-view"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { LetterDocument } from "@/components/letter-document"
 import { EmployeeField } from "@/components/new-letter-view"
 import { RoutePreview } from "@/components/route-preview"
-import { useAddedQuestionFocus } from "@/components/use-added-question-focus"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { formatToman, TODAY } from "@/lib/dates"
-import { addSuggestedField, addWrittenQuestion, builderSteps, fieldTypes, exampleAmounts, exampleValues, removeSuggestedField, suggestedFields } from "@/lib/form-builder"
-import { policyNames, prepareTemplate } from "@/lib/forms"
+import { builderSteps, exampleAmounts, exampleValues } from "@/lib/form-builder"
+import { prepareTemplate, SYSTEM_VARIABLES, validateForm } from "@/lib/forms"
 import { useStore } from "@/lib/store"
-import type { FieldType, FormTemplate } from "@/lib/types"
+import type { FormTemplate } from "@/lib/types"
 
-export function GuidedForm({ form, advanced }: { form: FormTemplate; advanced: (panel: string) => ReactNode }) {
+type Stage = 1 | 2 | 3
+const headings = ["فرم چه سؤال‌هایی دارد؟", "مسیر امضا را مشخص کنید", "فرم را امتحان کنید"]
+
+export function GuidedForm({ form }: { form: FormTemplate }) {
   const store = useStore()
   const router = useRouter()
-  const titleId = useId()
+  const id = useId()
   const heading = useRef<HTMLHeadingElement>(null)
-  const { focusAfterAdd, questionRef } = useAddedQuestionFocus()
-  const [screen, setScreen] = useState<"questions" | "review" | "advanced">("questions")
-  const [panel, setPanel] = useState("اطلاعات فرم")
-  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const [stage, setStage] = useState<Stage>(1)
+  const [settings, setSettings] = useState(false)
   const [problem, setProblem] = useState("")
-  const [publishing, setPublishing] = useState(false)
-  const [sampleUserId, setSampleUserId] = useState("")
-  const scope = form.companyId === "all" ? "همه شرکت‌ها" : store.directory.companies[form.companyId].name
-  const eligible = store.users.filter((user) => form.companyId === "all" || user.companyId === form.companyId)
-  const requester = eligible.find((user) => user.id === sampleUserId) ?? eligible[0] ?? store.currentUser
-  const sample = { ...exampleValues(form, exampleAmounts[0]), ...answers }
-  const preview = prepareTemplate(form, requester.id, sample, TODAY, store.directory)
-  const amountFields = form.fields.filter((field) => field.type === "amount")
-  const suggestions = suggestedFields(form)
+  const [sending, setSending] = useState(false)
+  const published = store.forms.some((item) => item.id === form.id)
+  const drafted = store.formDrafts.some((item) => item.id === form.id)
+  const scope = form.companyId === "all" ? "همهٔ واحدها" : store.directory.companies[form.companyId].name
+  const canChooseScope = store.currentUser.companyId === "holding" || store.directory.hasPermission(store.currentUser, "admin")
+
   useEffect(() => {
     heading.current?.focus({ preventScroll: true })
     heading.current?.closest("main")?.scrollTo({ top: 0 })
-  }, [screen])
+  }, [stage])
 
-  function updateForm(next: FormTemplate) {
+  function update(next: FormTemplate) {
     setProblem("")
     store.saveDraft(next)
   }
 
-  function addQuestion(next: FormTemplate) {
-    if (next === form) return
-    focusAfterAdd(next.fields[next.fields.length - 1].id)
-    updateForm(next)
-  }
-
-  function changePolicy(policy: FormTemplate["policy"]) {
-    let fields = form.fields
-    if (policy === "expense" && !amountFields.some((f) => f.required)) {
-      if (amountFields.length) {
-        fields = fields.map((f) => f === amountFields[0] ? { ...f, required: true } : f)
-      } else {
-        let variable = "مبلغ"
-        while (fields.some((f) => f.variable === variable)) variable += "هزینه"
-        fields = [...fields, { id: "amount-" + variable, variable, label: "مبلغ برآوردی (تومان)", required: true, type: "amount", options: [] }]
-      }
-    }
-    updateForm({ ...form, fields, policy })
-  }
-
-  function review() {
-    if (!preview.ok) {
-      setProblem(preview.error)
-      return
-    }
+  function go(next: Stage) {
     setProblem("")
-    setScreen("review")
+    setStage(next)
+  }
+
+  function next() {
+    if (stage === 1) {
+      if (form.title.trim().length < 3) {
+        setProblem("نام فرم را وارد کنید.")
+        document.getElementById(id + "-name")?.focus()
+        return
+      }
+      if (!form.fields.length) {
+        setProblem("دست‌کم یک پرسش به فرم اضافه کنید.")
+        return
+      }
+      go(2)
+    } else {
+      const issue = validateForm(form, store.directory)
+      if (issue) { setProblem(issue); return }
+      go(3)
+    }
   }
 
   function publish() {
-    if (!preview.ok || publishing) return
-    const error = store.publishForm(form)
-    if (error) {
-      setProblem(error)
-      return
-    }
-    setPublishing(true)
-    toast.success(`فرم «${form.title}» برای کارکنان ${scope} منتشر شد.`)
+    if (sending) return
+    const issue = store.publishForm(form)
+    if (issue) { setProblem(issue); return }
+    setSending(true)
+    toast.success(`«${form.title}» منتشر شد.`)
     router.push("/forms/builder")
   }
 
-  const title = screen === "questions" ? "تنظیم پرسش‌ها" : screen === "review" ? "بازبینی و انتشار" : "تنظیمات پیشرفته"
-  return (
-    <div className="request-workspace">
-      <header className={screen === "review" ? "request-heading" : "request-heading builder-toolbar"}>
-        <div>
-          <Link href="/forms/builder"><ArrowRight size={14} />فرم‌ساز</Link>
-          <h1 ref={heading} tabIndex={-1}>{title}</h1>
-        </div>
-        {screen !== "review" && (
-          <div className="builder-toolbar-actions">
-            {screen === "questions" ? (
-              <button type="button" className="builder-settings" onClick={() => { setProblem(""); setPanel("اطلاعات فرم"); setScreen("advanced") }}>
-                <Settings size={17} aria-hidden="true" />تنظیمات پیشرفته
-              </button>
-            ) : (
-              <button type="button" className="builder-settings" onClick={() => { setProblem(""); setScreen("questions") }}>
-                <ArrowRight size={16} aria-hidden="true" />بازگشت به تنظیم پرسش‌ها
-              </button>
-            )}
-            <button type="button" className="primary-action" onClick={review}>
-              <Eye size={16} aria-hidden="true" />بازبینی فرم
-            </button>
-          </div>
-        )}
-        {screen !== "review" && problem && <div role="alert" className="request-error">{problem}</div>}
-      </header>
-      <RequestSteps current={screen === "review" ? 3 : 2} labels={builderSteps} label="مراحل ساخت فرم" />
-      {screen === "advanced" ? advanced(panel) : screen === "questions" ? (
-        <div className="builder-grid">
-          <section className="surface builder-panel">
-            <div className="request-field mb-6">
-              <label htmlFor={titleId}>نام فرم</label>
-              <Input id={titleId} placeholder="مثلاً درخواست انتقال تجهیزات" value={form.title} onChange={(e) => updateForm({ ...form, title: e.target.value })} />
-            </div>
-            <h2><ClipboardList size={18} />پیش‌نمایش فرم کارکنان</h2>
-
-            {!form.fields.length && <p className="builder-hint">هنوز پرسشی به فرم اضافه نشده است.</p>}
-            <div className="request-fields mt-5">
-              {form.fields.map((field) => <div key={field.id} ref={questionRef} data-question-id={field.id} className={field.type === "textarea" ? "wide-field" : ""}>
-                <EmployeeField field={field} value={sample[field.variable] ?? ""} onChange={(value) => {
-                  setAnswers((current) => ({ ...current, [field.variable]: value }))
-                  setProblem("")
-                }} />
-                {field.id.startsWith("quick-") && removeSuggestedField(form, field) !== form &&
-                  <button type="button" aria-label={`برداشتن ${field.label}`} className="builder-remove" onClick={() => updateForm(removeSuggestedField(form, field))}>
-                    <X size={13} />برداشتن پرسش
-                  </button>}
-              </div>)}
-            </div>
-          </section>
-          <aside className="builder-side">
-            <section className="surface builder-panel">
-              <h2><ListPlus size={18} />افزودن پرسش</h2>
-              <QuestionComposer form={form} onAdd={addQuestion} />
-              {suggestions.length > 0 && <details className="mt-4">
-                <summary className="cursor-pointer text-sm">پرسش‌های پیشنهادی</summary>
-                <div className="mt-2 grid gap-2">{suggestions.map((field) =>
-                  <button key={field.variable} type="button" className="builder-add" onClick={() => addQuestion(addSuggestedField(form, field))}>
-                    <Plus size={15} />{field.label}
-                  </button>
-                )}</div>
-              </details>}
-            </section>
-            <section className="surface builder-panel">
-              <h2><Route size={18} />روال تأیید</h2>
-              <p className="builder-hint">برای کارکنان {scope}</p>
-              <div className="request-field mt-3">
-                <select aria-label="روال تأیید" value={form.policy ?? "custom"} onChange={(e) => changePolicy(e.target.value === "custom" ? undefined : e.target.value as FormTemplate["policy"])}>
-                  {(!form.policy || form.route.length > 0) && <option value="custom">مسیر اختصاصی این فرم</option>}
-                  {Object.entries(policyNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-                </select>
-              </div>
-              {form.route.some((rule) => rule.kind === "role") && eligible.length > 1 && (
-                <label className="request-field mt-3">ثبت‌کنندهٔ نمونه
-                  <select value={requester.id} onChange={(event) => { setSampleUserId(event.target.value); setProblem("") }}>
-                    {eligible.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}
-                  </select>
-                </label>
-              )}
-              {preview.ok && <div className="my-4"><RoutePreview steps={preview.letter.steps} /></div>}
-              <Button variant="outline" type="button" onClick={() => { setProblem(""); setPanel("تأییدکنندگان"); setScreen("advanced") }}>
-                <Route />ویرایش ترتیب امضاها
-              </Button>
-            </section>
-          </aside>
-        </div>
-      ) : preview.ok && (
-        <>
-          <div className="request-heading"><h2 className="text-lg font-bold">نمونه تکمیل‌شدهٔ «{form.title}»</h2>
-            <p>ثبت‌کنندهٔ نمونه · {requester.name} · {store.directory.companies[requester.companyId].name}</p>
-          </div>
-          <div className="builder-grid">
-            <LetterDocument letter={preview.letter} showTitle />
-            <section className="surface builder-panel">
-              <h2><Route size={18} />مسیر تأیید این درخواست</h2>
-              {amountFields.length > 0 && <fieldset className="my-4">
-                <legend className="mb-2 text-xs text-muted-foreground">اگر مبلغ درخواست تغییر کند</legend>
-                <div className="builder-amounts">{exampleAmounts.map((value) => <button type="button" key={value}
-                  aria-pressed={preview.letter.amount === value}
-                  onClick={() => setAnswers((prev) => ({ ...prev, ...Object.fromEntries(amountFields.map((f) => [f.variable, String(value)])) }))}>
-                  {formatToman(value)}
-                </button>)}</div>
-              </fieldset>}
-              <div className="mt-4" aria-live="polite"><RoutePreview steps={preview.letter.steps} /></div>
-            </section>
-          </div>
-        </>
-      )}
-      {screen === "review" && <>
-        {(problem || !preview.ok) && <p role="alert" className="request-error">
-          {problem || (!preview.ok && preview.error)}
-        </p>}
-        <footer className="builder-actions">
-          <button type="button" className="quiet-link" onClick={() => setScreen("questions")}><ArrowRight size={15} />ویرایش فرم</button>
-
-          <button type="button" className="primary-action" disabled={publishing || !preview.ok} onClick={publish}><Check size={16} />تأیید و انتشار</button>
-        </footer>
-      </>}
+  return <div className="form-studio">
+    <div className="studio-top">
+      <Link href="/forms/builder" className="quiet-link"><ArrowRight size={16} /> فرم‌ساز</Link>
+      <span className="studio-saved">{drafted ? <><Check size={15} /> پیش‌نویس ذخیره شد</> : published ? "منتشرشده" : null}</span>
+      <Button ref={settingsButton} type="button" className="studio-icon" variant="ghost" aria-label="تنظیمات فرم" title="تنظیمات فرم" onClick={() => setSettings(true)}><Settings2 /></Button>
     </div>
-  )
+    <RequestSteps current={stage} labels={builderSteps} label="مراحل ساخت فرم" />
+    <header className="studio-heading">
+      <h1 ref={heading} tabIndex={-1}>{headings[stage - 1]}</h1>
+      {stage > 1 && <p>{form.title} · {scope}</p>}
+    </header>
+    {stage === 1 && <>
+      <section className="surface studio-panel studio-info">
+        <BuilderField id={id + "-name"} label="نام فرم">
+          <Input id={id + "-name"} placeholder="مثلاً درخواست خرید تجهیزات" value={form.title} onChange={(event) => update({ ...form, title: event.target.value })} />
+        </BuilderField>
+        {canChooseScope && <BuilderField id={id + "-scope"} label="چه کسانی فرم را ببینند؟">
+          <select id={id + "-scope"} value={form.companyId} onChange={(event) => update({ ...form, companyId: event.target.value })}>
+            <option value="all">همهٔ واحدها</option>
+            {store.directory.companyOrder.map((key) => <option key={key} value={key}>{store.directory.companies[key].name}</option>)}
+          </select>
+        </BuilderField>}
+      </section>
+      <BuilderQuestions form={form} onChange={update} />
+    </>}
+    {stage === 2 && <BuilderApprovals form={form} onChange={update} />}
+    {stage === 3 && <BuilderReview form={form} problem={problem} sending={sending} onPublish={publish} onBack={() => go(2)} />}
+    {stage < 3 && <footer className="studio-footer">
+      {problem && <p className="studio-error" role="alert">{problem}</p>}
+      <div>
+        {stage === 2 ? <Button type="button" variant="outline" onClick={() => go(1)}><ArrowRight />پرسش‌ها</Button>
+          : <Link href="/forms/builder" className={buttonVariants({ variant: "ghost" })}>خروج</Link>}
+        <Button type="button" onClick={next}>{stage === 1 ? "ادامه به امضاها" : "بازبینی فرم"}<ArrowLeft /></Button>
+      </div>
+    </footer>}
+    {settings && <BuilderSettings form={form} published={published} drafted={drafted} onChange={update}
+      onClose={() => { setSettings(false); requestAnimationFrame(() => settingsButton.current?.focus()) }} />}
+  </div>
 }
 
-function QuestionComposer({ form, onAdd }: { form: FormTemplate; onAdd: (next: FormTemplate) => void }) {
+function BuilderReview({ form, problem, sending, onPublish, onBack }: {
+  form: FormTemplate; problem: string; sending: boolean; onPublish: () => void; onBack: () => void
+}) {
+  const { directory, users } = useStore()
   const id = useId()
-  const [label, setLabel] = useState("")
-  const [type, setType] = useState<FieldType>("text")
-  const [required, setRequired] = useState(true)
-  const [choices, setChoices] = useState("")
-  const [error, setError] = useState("")
+  const [selected, setSelected] = useState("")
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const eligible = users.filter((user) => form.companyId === "all" || user.companyId === form.companyId)
+  const defaults = exampleValues(form, exampleAmounts[0])
+  const requester = eligible.find((user) => user.id === selected) ??
+    eligible.find((user) => prepareTemplate(form, user.id, defaults, TODAY, directory).ok) ?? eligible[0]
+  const sample = { ...defaults, ...answers }
+  const preview = requester ? prepareTemplate(form, requester.id, sample, TODAY, directory) : null
+  const amountFields = form.fields.filter((field) => field.type === "amount")
 
-  return (
-    <form className="mt-4 grid gap-3" onChange={() => setError("")} onSubmit={(event) => {
-      event.preventDefault()
-      const options = choices.split(/[,،\n]/)
-      const next = addWrittenQuestion(form, { label, type, required, options })
-      if (next === form) {
-        setError(label.trim().length < 2 || form.fields.some((f) => f.label === label.trim())
-          ? "برای پرسش یک عنوان تازه با حداقل دو حرف بنویسید." : "حداقل دو گزینه متفاوت بنویسید.")
-        return
-      }
-      onAdd(next)
-      setLabel("")
-      setChoices("")
-      setType("text")
-      setRequired(true)
-      setError("")
-    }}>
-      <div className="request-field">
-        <label htmlFor={`${id}-custom-question`}>عنوان پرسش</label>
-        <Input id={`${id}-custom-question`} value={label} onChange={(e) => setLabel(e.target.value)} />
+  return <>
+    <section className="surface studio-panel">
+      <div className="studio-section-head"><h2><FileText size={18} />نمای کارمند</h2>
+        <Button type="button" variant="ghost" onClick={() => setAnswers({})}>بازنشانی پاسخ نمونه</Button></div>
+      <div className="request-fields">
+        {form.fields.map((field) => <EmployeeField key={field.id} field={field} value={sample[field.variable] ?? ""}
+          onChange={(value) => setAnswers((previous) => ({ ...previous, [field.variable]: value }))} />)}
       </div>
-      <div className="request-field">
-        <label htmlFor={`${id}-question-type`}>نوع پاسخ</label>
-        <select id={`${id}-question-type`} value={type} onChange={(e) => setType(e.target.value as FieldType)}>
-          {fieldTypes.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-        </select>
-      </div>
-      {type === "select" && <div className="request-field">
-        <label htmlFor={`${id}-question-options`}>گزینه‌ها (هر گزینه در یک سطر)</label>
-        <Textarea id={`${id}-question-options`} rows={3} value={choices} onChange={(e) => setChoices(e.target.value)} />
+    </section>
+    <section className="surface studio-panel">
+      <div className="studio-section-head"><h2><Route size={18} />مسیر نمونهٔ امضا</h2></div>
+      {requester && <div className="studio-info">
+        <BuilderField id={id + "-sample"} label="ثبت‌کنندهٔ نمونه">
+          <select id={id + "-sample"} value={requester.id} onChange={(event) => setSelected(event.target.value)}>
+            {eligible.map((user) => <option key={user.id} value={user.id}>{user.name} · {directory.companies[user.companyId].name}</option>)}
+          </select>
+        </BuilderField>
+        {amountFields.length > 0 && <fieldset className="studio-amount">
+          <legend>مبلغ نمونه</legend>
+          <div className="builder-amounts">{exampleAmounts.map((value) => <button type="button" key={value}
+            aria-pressed={preview?.ok && preview.letter.amount === value}
+            onClick={() => setAnswers((previous) => ({ ...previous, ...Object.fromEntries(amountFields.map((field) => [field.variable, String(value)])) }))}>
+            {formatToman(value)}
+          </button>)}</div>
+        </fieldset>}
       </div>}
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" className="size-4 accent-primary" checked={required} onChange={(e) => setRequired(e.target.checked)} />
-        پاسخ الزامی
-      </label>
-      {error && <p role="alert" className="request-error">{error}</p>}
-      <Button type="submit" variant="outline"><Plus />افزودن به فرم</Button>
-    </form>
-  )
+      {preview?.ok && <>
+        <RoutePreview steps={preview.letter.steps} />
+        <details className="studio-details"><summary>دیدن متن نامه</summary><LetterDocument letter={preview.letter} showTitle /></details>
+      </>}
+      {!preview?.ok && <p className="studio-error" role="alert">{preview?.error ?? "برای واحد انتخاب‌شده کاربری تعریف نشده است."}</p>}
+    </section>
+    <footer className="studio-footer">
+      {problem && <p className="studio-error" role="alert">{problem}</p>}
+      <div>
+        <Button type="button" variant="outline" onClick={onBack}><ArrowRight />امضاها</Button>
+        <Button type="button" disabled={sending || !preview?.ok} onClick={onPublish}><Check />انتشار فرم</Button>
+      </div>
+    </footer>
+  </>
+}
+
+function BuilderSettings({ form, published, drafted, onChange, onClose }: {
+  form: FormTemplate; published: boolean; drafted: boolean; onChange: (form: FormTemplate) => void; onClose: () => void
+}) {
+  const store = useStore()
+  const router = useRouter()
+  const text = useRef<HTMLTextAreaElement>(null)
+  const id = useId()
+  const [confirm, setConfirm] = useState<"draft" | "published" | null>(null)
+  const tokens = [
+    ...SYSTEM_VARIABLES.map((variable) => ({ variable, label: variable })),
+    ...form.fields.map(({ variable, label }) => ({ variable, label })),
+  ]
+
+  function insert(variable: string) {
+    const field = text.current
+    if (!field) return
+    const token = "{{" + variable + "}}"
+    const cursor = field.selectionStart
+    onChange({ ...form, body: form.body.slice(0, cursor) + token + form.body.slice(field.selectionEnd) })
+    requestAnimationFrame(() => { field.focus(); field.setSelectionRange(cursor + token.length, cursor + token.length) })
+  }
+
+  return <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
+    <DialogContent className="studio-dialog studio-settings" showCloseButton={false}>
+      <DialogHeader>
+        <DialogTitle>{confirm === "draft" ? "پیش‌نویس حذف شود؟" : confirm === "published" ? "فرم از فهرست برداشته شود؟" : "تنظیمات فرم"}</DialogTitle>
+        <DialogDescription className={confirm ? undefined : "sr-only"}>
+          {confirm === "published" ? "کارکنان دیگر نمی‌توانند با این فرم درخواست تازه بفرستند." :
+            confirm === "draft" ? "تغییرات ذخیره‌شده در پیش‌نویس پاک می‌شوند." : "شرح، متن نامه و وضعیت فرم را مدیریت کنید."}
+        </DialogDescription>
+      </DialogHeader>
+      {confirm ? <div className="studio-dialog-actions">
+        <Button type="button" variant="destructive" onClick={() => {
+          if (confirm === "draft") store.discardDraft(form.id)
+          else store.removeForm(form.id)
+          onClose()
+          router.push("/forms/builder")
+        }}>تأیید حذف</Button>
+        <Button type="button" variant="outline" onClick={() => setConfirm(null)}>انصراف</Button>
+      </div> : <div className="studio-fields">
+        <BuilderField id={id + "-summary"} label="شرح کوتاه فرم (اختیاری)">
+          <Input id={id + "-summary"} value={form.summary} onChange={(event) => onChange({ ...form, summary: event.target.value })} />
+        </BuilderField>
+        <BuilderField id={id + "-body"} label="متن نامه">
+          <Textarea id={id + "-body"} ref={text} rows={7} value={form.body} onChange={(event) => onChange({ ...form, body: event.target.value })} />
+        </BuilderField>
+        <fieldset><legend className="mb-2 text-sm">درج در متن نامه</legend>
+          <div className="studio-suggestions">{tokens.map(({ label, variable }) => <Button key={variable} type="button" variant="outline" onClick={() => insert(variable)}>{label}</Button>)}</div>
+        </fieldset>
+        <DialogFooter>
+          {drafted && <Button type="button" variant="ghost" className="text-destructive" onClick={() => setConfirm("draft")}><Trash2 />حذف پیش‌نویس</Button>}
+          {published && <Button type="button" variant="ghost" className="text-destructive" onClick={() => setConfirm("published")}>برداشتن فرم منتشرشده</Button>}
+          <Button type="button" onClick={onClose}><Check />انجام شد</Button>
+        </DialogFooter>
+      </div>}
+    </DialogContent>
+  </Dialog>
 }

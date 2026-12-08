@@ -1,9 +1,9 @@
-import { initialForms, rulesForForm, tokensIn } from "./forms"
+import { initialForms, rulesForForm } from "./forms"
 import type { User } from "./org"
 import type { FieldType, FormField, FormTemplate } from "./types"
 
 export type Starter = NonNullable<FormTemplate["starter"]>
-export const builderSteps = ["انتخاب الگو", "تنظیم پرسش‌ها", "بازبینی و انتشار"]
+export const builderSteps = ["پرسش‌ها", "امضاها", "انتشار"]
 export const fieldTypes: { id: FieldType; label: string }[] = [
   { id: "text", label: "متن کوتاه" },
   { id: "textarea", label: "متن بلند" },
@@ -106,14 +106,6 @@ function appendQuestion(form: FormTemplate, suggestion: FormField): FormTemplate
   return { ...form, fields: [...form.fields, added], body: form.body.trimEnd() + "\n" + added.label + ": {{" + added.variable + "}}" }
 }
 
-export function removeSuggestedField(form: FormTemplate, added: FormField): FormTemplate {
-  if (!added.id.startsWith("quick-")) return form
-  const line = added.label + ": {{" + added.variable + "}}"
-  const body = form.body.split("\n").filter((text) => text !== line).join("\n")
-  if (tokensIn(body).includes(added.variable)) return form
-  return { ...form, fields: form.fields.filter((f) => f.id !== added.id), body }
-}
-
 export const exampleAmounts = [145_000_000, 250_000_000, 860_000_000]
 
 export function exampleValues(form: FormTemplate, amount: number): Record<string, string> {
@@ -128,4 +120,29 @@ export function exampleValues(form: FormTemplate, amount: number): Record<string
     if (f.type === "select") return [f.variable, f.options.find(Boolean) ?? ""]
     return [f.variable, examples[f.variable] ?? `نمونهٔ ${f.label}`]
   }))
+}
+
+export function updateQuestion(form: FormTemplate, previous: FormField, next: FormField): FormTemplate {
+  const line = previous.label + ": {{" + previous.variable + "}}"
+  const replacement = next.label + ": {{" + next.variable + "}}"
+  const body = form.body.split("\n").map((text) => text === line ? replacement :
+    text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, name: string) =>
+      name.trim() === previous.variable ? "{{" + next.variable + "}}" : token)).join("\n")
+  return { ...form, body, fields: form.fields.map((field) => field.id === previous.id ? next : field) }
+}
+
+export function deleteQuestion(form: FormTemplate, field: FormField): FormTemplate {
+  const line = field.label + ": {{" + field.variable + "}}"
+  const body = form.body.split("\n").filter((text) => text !== line).join("\n")
+    .replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, name: string) => name.trim() === field.variable ? "—" : token)
+  return { ...form, body, fields: form.fields.filter((item) => item.id !== field.id) }
+}
+
+export function moveBuilderItem<T>(items: T[], index: number, offset: -1 | 1): T[] {
+  const target = index + offset
+  if (target < 0 || target >= items.length) return items
+  const reordered = [...items]
+  reordered[index] = items[target]
+  reordered[target] = items[index]
+  return reordered
 }

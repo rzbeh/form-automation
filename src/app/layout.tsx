@@ -7,6 +7,7 @@ import { StoreProvider } from "@/lib/store"
 import "./globals.css"
 import "./workspace.css"
 import "./requests.css"
+import "./form-studio.css"
 
 export const metadata: Metadata = {
   title: "نامی طیور · کارتابل",

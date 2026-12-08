@@ -3,9 +3,8 @@
 import { ArrowRight, BriefcaseBusiness, ChevronLeft, ClipboardList, CopyPlus, ShoppingBasket, Wrench } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { RequestSteps } from "@/components/forms-view"
 import { recordHref } from "@/lib/record-href"
-import { builderSteps, copyForm, startFromPreset, starters } from "@/lib/form-builder"
+import { copyForm, startFromPreset, starters } from "@/lib/form-builder"
 import { canBuildForms, canEditForm, canFileForm } from "@/lib/forms"
 import { useStore } from "@/lib/store"
 import type { FormTemplate } from "@/lib/types"
@@ -16,6 +15,7 @@ export function FormStarter() {
   const store = useStore()
   const router = useRouter()
   const user = store.currentUser
+  if (!store.hydrated) return <p role="status">در حال بارگیری الگوها…</p>
   if (!canBuildForms(user.id, store.directory)) return <div className="surface empty-state">
     <h1>ساخت فرم در دسترس مدیران است</h1><Link href="/forms" className="quiet-link">بازگشت به فرم‌های من</Link>
   </div>
@@ -25,14 +25,13 @@ export function FormStarter() {
     router.push(recordHref("forms", draft.id))
   }
   return (
-    <div className="request-workspace">
+    <div className="form-studio">
       <header className="request-heading">
         <Link href="/forms/builder"><ArrowRight size={14} />فرم‌ساز</Link>
-        <h1>ساخت فرم جدید</h1>
+        <h1>انتخاب الگوی فرم</h1>
       </header>
-      <RequestSteps current={1} labels={builderSteps} label="مراحل ساخت فرم" />
       <section className="surface form-catalog">
-        <h2>چه درخواستی می‌خواهید ثبت شود؟</h2>
+        <h2>الگوهای آماده</h2>
         <div className="form-choices">
           {starters.map(({ kind, label, description }) => {
             const Icon = icons[kind]
