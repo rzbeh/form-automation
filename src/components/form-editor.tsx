@@ -265,7 +265,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
           </div>
           <div className="mt-3 grid gap-3">
             {form.fields.map((field) => (
-              <div key={field.id} ref={questionRef} data-question-id={field.id} className="rounded-2xl bg-[#f7f7f8] p-3 ring-1 ring-black/5">
+              <div key={field.id} ref={questionRef} data-question-id={field.id} className="rounded-2xl bg-muted p-3 ring-1 ring-black/5">
                 <div className="mb-2 flex items-center justify-between gap-2">
                   <label htmlFor={`question-title-${field.id}`} className="text-sm font-medium">عنوان</label>
                   <button
@@ -353,7 +353,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
                 key={key}
                 type="button"
                 onClick={() => insertVariable(key)}
-                className="rounded-full bg-[#f6f6f7] px-2.5 py-1 text-[11px] font-medium ring-1 ring-black/5 disabled:opacity-60"
+                className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium ring-1 ring-black/5 disabled:opacity-60"
               >
                 {`{{${key}}}`}
               </button>
@@ -383,7 +383,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
           </p>
           <ol className="mt-3 grid gap-2">
             {rules.map((rule, index) => (
-              <li key={rule.id} className="rounded-2xl bg-[#f7f7f8] p-3 ring-1 ring-black/5">
+              <li key={rule.id} className="rounded-2xl bg-muted p-3 ring-1 ring-black/5">
                 <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
                   <Field label={toFa(index + 1) + " · " + whenLabel(rule.when)}>
                     <Input
@@ -457,7 +457,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
       </section>
 
       <aside className="grid gap-4">
-        <section className="rounded-[22px] bg-white p-4 ring-1 ring-black/5">
+        <section className="surface p-4">
           <h2 className="text-sm font-semibold">پیش‌نمایش مسیر</h2>
 
           <div className="mt-3">
@@ -483,7 +483,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
                   key={preset.amount}
                   type="button"
                   onClick={() => setAmount(preset.amount)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] ${amount === preset.amount ? "bg-black text-white" : "bg-[#f6f6f7] ring-1 ring-black/5"}`}
+                  className={`rounded-full px-2.5 py-1 text-[11px] ${amount === preset.amount ? "bg-primary text-white" : "bg-muted ring-1 ring-black/5"}`}
                 >
                   {preset.label}
                 </button>
@@ -496,7 +496,7 @@ function TemplateEditor({ form, initialPanel }: { form: FormTemplate; initialPan
             <RoutePreview steps={steps} />
           </div>
         </section>
-        <section className="rounded-[22px] bg-white p-4 ring-1 ring-black/5">
+        <section className="surface p-4">
           <h2 className="text-sm font-semibold">متن با مقدار نمونه</h2>
           <p className="mt-3 whitespace-pre-wrap text-sm leading-8 text-muted-foreground">
             {form.body.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, key: string) => sample[key.trim()] ?? "—")}
@@ -551,7 +551,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function Mini({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="rounded-full bg-[#f6f6f7] px-3 py-1.5 text-[11px] font-medium ring-1 ring-black/5">
+    <button type="button" onClick={onClick} className="rounded-full bg-muted px-3 py-1.5 text-[11px] font-medium ring-1 ring-black/5">
       {children}
     </button>
   )

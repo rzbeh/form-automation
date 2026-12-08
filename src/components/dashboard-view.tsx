@@ -1,9 +1,8 @@
 "use client"
 
 import {
-  Archive, ArrowDownLeft, ArrowLeft, CalendarDays, CheckCheck, ChevronLeft,
+  ArrowDownLeft, ArrowLeft, CalendarDays, CheckCheck, ChevronLeft,
   CircleDot, Clock3, FolderOpen, Inbox, ListTodo, MailPlus, ClipboardList, Route,
-  type LucideIcon,
 } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
@@ -28,6 +27,7 @@ export function DashboardView() {
   const personal = letters.filter((letter) => hasReachedDesk(letter, user.id))
   const visible = sortByUrgency(personal.filter((letter) => matchesQuery(letter, search) && onDesk(letter, user.id, range)))
   const pending = visible.filter((letter) => isActionable(letter, user.id))
+  const circulating = visible.filter(letter => letter.status === "in_progress").length
   const moving = visible.filter((letter) => letter.status === "in_progress" && !isActionable(letter, user.id))
   const archived = visible.filter((letter) => letter.status === "done" || letter.status === "rejected")
   const rest = visible.filter((letter) => !pending.includes(letter) && !archived.includes(letter))
@@ -41,9 +41,8 @@ export function DashboardView() {
     <div className="dashboard">
       <header className="page-heading">
         <div>
-          <p className="desk-date"><CalendarDays size={14} />{weekdayNames[weekdayIndex(TODAY)]}، {formatJalali(TODAY)}</p>
           <h1>میز کار</h1>
-          <p className="heading-note">{companies[user.companyId].full}<span className="mx-2">/</span>{user.title}</p>
+          <p className="desk-date"><CalendarDays size={14} />{weekdayNames[weekdayIndex(TODAY)]}، {formatJalali(TODAY)}</p>
         </div>
         <div className="heading-actions">
           {ceoDemo ? <button className="quiet-link" onClick={exitCeoDemo}>خروج از دموی مدیرعامل</button> :
@@ -51,15 +50,44 @@ export function DashboardView() {
           <div className="range-switch" role="group" aria-label="بازه نمایش">
             {ranges.map((item) => <button key={item.id} aria-pressed={range === item.id} onClick={() => setRange(item.id)}>{item.label}</button>)}
           </div>
-
         </div>
       </header>
 
-      <nav className="desk-shortcuts" aria-label="کارهای روزانه">
-        <Link href="/letters/new?kind=correspondence"><MailPlus /><span>نامه جدید</span><ChevronLeft /></Link>
-        <Link href="/letters/new"><ClipboardList /><span>ارسال فرم</span><ChevronLeft /></Link>
-        <Link href="/cartable" onClick={() => setCartableTab("action")}><Inbox /><span>منتظر اقدام من</span><b>{toFa(personal.filter(letter => isActionable(letter, user.id)).length)}</b></Link>
-      </nav>
+      <div className="desk-overview">
+        <section className="compose-card" aria-labelledby="desk-company">
+          <div className="compose-content">
+            <h2 id="desk-company">{companies[user.companyId].full}</h2>
+            <p>{user.name} · {user.title}</p>
+            <nav className="desk-shortcuts" aria-label="کارهای روزانه">
+              <Link href="/letters/new?kind=correspondence"><MailPlus size={17} />نامه جدید</Link>
+              <Link href="/letters/new"><ClipboardList size={17} />ارسال فرم</Link>
+            </nav>
+          </div>
+          <div className="mail-art" aria-hidden="true">
+            <i className="mail-back" /><i className="mail-sheet" /><i className="mail-front" />
+            <i className="mail-stamp"><CheckCheck size={19} /></i>
+          </div>
+        </section>
+
+        <section className="surface summary-card">
+          <h2><span className="summary-icon tone-lilac"><Inbox size={20} /></span>نیاز به اقدام من</h2>
+          <strong className="summary-total">{toFa(pending.length)}</strong>
+          <p className="summary-detail"><Clock3 size={15} />گذشته از مهلت <b>{toFa(visible.filter(letter => isOverdue(letter)).length)}</b></p>
+          <Link className="summary-link" href="/cartable" onClick={() => setCartableTab("action")}>منتظر اقدام من<ArrowLeft size={15} /></Link>
+        </section>
+
+        <section className="surface summary-card">
+          <h2><span className="summary-icon tone-blue"><Route size={20} /></span>وضعیت نامه‌ها</h2>
+          <dl className="status-totals">
+            <div><dt>در گردش</dt><dd>{toFa(circulating)}</dd></div>
+            <div><dt>بایگانی شده</dt><dd>{toFa(archived.length)}</dd></div>
+          </dl>
+          <div className="status-track" aria-hidden="true">
+            <i style={{width: `${visible.length ? circulating * 100 / visible.length : 0}%`}} />
+            <i style={{width: `${visible.length ? archived.length * 100 / visible.length : 0}%`}} />
+          </div>
+        </section>
+      </div>
 
       {decision && <section className="decision-brief" aria-labelledby="decision-title">
         <div>
@@ -76,13 +104,6 @@ export function DashboardView() {
 
       <div className="dashboard-columns">
         <div className="dashboard-work">
-          <dl className="desk-metrics">
-            <Metric icon={Inbox} label="نیاز به اقدام من" value={pending.length} tone="sage" />
-            <Metric icon={Route} label="در گردش" value={visible.filter((letter) => letter.status === "in_progress").length} tone="blue" />
-            <Metric icon={Clock3} label="گذشته از مهلت" value={visible.filter((letter) => isOverdue(letter)).length} tone="clay" />
-            <Metric icon={Archive} label="بایگانی شده" value={archived.length} tone="lilac" />
-          </dl>
-
           <section className="surface inbox-panel">
             <header className="panel-heading">
               <div className="section-title"><span className="heading-icon"><Inbox /></span><h2>مکاتبات من</h2></div>
@@ -96,7 +117,8 @@ export function DashboardView() {
             <footer className="table-caption"><span>{toFa(Math.min(ordered.length, 5))} از {toFa(ordered.length)} نامه</span><span><CircleDot size={12} />ابتدا نامه‌های نیازمند اقدام</span></footer>
           </section>
 
-          <details className="board-section">
+          {focus && focus !== decision && <FocusLetter letter={focus} pending={isActionable(focus, user.id)} />}
+          <details className="surface board-section">
             <summary className="board-heading"><ListTodo size={19} />میز پیگیری<ChevronLeft size={16} /></summary>
             <div className="desk-board">
               <Lane title="منتظر من" tone="sage" letters={pending} />
@@ -107,15 +129,10 @@ export function DashboardView() {
         </div>
         <aside className="dashboard-side">
           <DeadlineCalendar key={user.id} letters={queue} />
-          {focus && focus !== decision && <FocusLetter letter={focus} pending={isActionable(focus, user.id)} />}
         </aside>
       </div>
     </div>
   )
-}
-
-function Metric({ icon: Icon, label, value, tone }: { icon: LucideIcon; label: string; value: number; tone: string }) {
-  return <div className={`metric tone-${tone}`}><dt><span className="metric-icon"><Icon size={17} /></span>{label}</dt><dd>{toFa(value)}</dd></div>
 }
 
 function DeadlineCalendar({ letters }: { letters: Letter[] }) {

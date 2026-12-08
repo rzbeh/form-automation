@@ -42,7 +42,7 @@ function LetterDetails({ id }: { id: string }) {
   if (!store.hydrated) return <p role="status">در حال باز کردن نامه…</p>
   if (!letter || (letter.kind === "correspondence" && !isInvolved(letter, store.currentUser.id) && !canSeeActivity(store.currentUser, letter.companyId))) {
     return (
-      <div className="rounded-[22px] bg-white px-6 py-16 text-center ring-1 ring-black/5">
+      <div className="surface px-6 py-16 text-center">
         <h1 className="text-lg font-semibold">نامه در دسترس نیست</h1>
 
         <Link href="/cartable" className="mt-4 inline-block text-sm font-medium">
@@ -162,7 +162,7 @@ function LetterDetails({ id }: { id: string }) {
                 aria-label="متن اصلاح‌شده نامه"
                 value={bodyDraft ?? letter.body}
                 onChange={(event) => setBodyDraft(event.target.value)}
-                className="mt-3 min-h-36 rounded-xl bg-[#f7f7f8]"
+                className="mt-3 min-h-36 rounded-xl bg-muted"
               />
               {error ? <p className="mt-2 text-xs text-[#b42318]">{error}</p> : null}
               <Button
@@ -203,7 +203,7 @@ function LetterDetails({ id }: { id: string }) {
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
                     placeholder={letter.kind === "correspondence" ? "پاسخ نامه" : letter.kind === "incoming" ? "آمادگی بازدید و موجودی دارو را بنویسید" : "اگر رد یا برگشت می‌دهید، دلیل لازم است"}
-                    className="mt-2 min-h-28 rounded-xl bg-[#f7f7f8]"
+                    className="mt-2 min-h-28 rounded-xl bg-muted"
                   />
                   {error ? <p className="mt-2 text-xs text-[#b42318]">{error}</p> : null}
                   <div className="mt-3 grid gap-2">
@@ -237,13 +237,13 @@ function LetterDetails({ id }: { id: string }) {
           </section>
 
           {canNote ? (
-            <section className="rounded-[22px] bg-white p-4 ring-1 ring-black/5">
+            <section className="surface p-4">
               <h2 className="text-sm font-semibold">هامش</h2>
               <Textarea
                 aria-label="هامش نامه"
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
-                className="mt-3 min-h-24 rounded-xl bg-[#f7f7f8]"
+                className="mt-3 min-h-24 rounded-xl bg-muted"
                 placeholder="یادداشت شما مسیر را جابه‌جا نمی‌کند"
               />
               {error ? <p className="mt-2 text-xs text-[#b42318]">{error}</p> : null}
@@ -275,7 +275,7 @@ function StepRow({ step, last, letter }: { step: Step; last: boolean; letter: Le
       {last ? null : <span className="absolute start-[7px] top-4 h-[calc(100%-8px)] w-px bg-black/10" />}
       <span
         className={`relative z-10 mt-1 size-3.5 shrink-0 rounded-full ${
-          step.status === "active" ? "bg-black" : step.status === "done" ? "bg-black/70" : "bg-white ring-1 ring-black/20"
+          step.status === "active" ? "bg-primary" : step.status === "done" ? "bg-black/70" : "bg-white ring-1 ring-black/20"
         }`}
       />
       <div>

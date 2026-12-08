@@ -86,7 +86,7 @@ function ProfilePhotoEditor({ userId }: { userId: string }) {
   }
 
   return (
-    <section aria-labelledby="photo-heading" className="flex flex-wrap items-center gap-x-6 gap-y-4 border-b border-border bg-[#f8f9f4] p-5 sm:p-7">
+    <section aria-labelledby="photo-heading" className="flex flex-wrap items-center gap-x-6 gap-y-4 border-b border-border bg-muted p-5 sm:p-7">
       <Avatar userId={userId} size="lg" />
       <div>
         <h2 id="photo-heading" className="mb-1 text-lg font-bold">عکس پروفایل</h2>

@@ -80,8 +80,14 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <>
       <div className="desk-window">
+        <aside className="workspace-sidebar">
+          <Link href="/" aria-label="نامی طیور، میز کار" className="sidebar-brand"><BrandMark /></Link>
+          <nav className="desk-rail" aria-label="اصلی">
+            <Suspense fallback={null}><DeskLinks main={main} /></Suspense>
+          </nav>
+        </aside>
         <header className="desk-header">
-            <Link href="/" aria-label="نامی طیور، میز کار" className="w-fit"><BrandMark /></Link>
+            <Link href="/" aria-label="نامی طیور، میز کار" className="mobile-brand"><BrandMark compact /></Link>
             <DeskSearch />
             <div className="desk-account">
               <Button
@@ -96,7 +102,7 @@ export function Shell({ children }: { children: ReactNode }) {
               >
                 <Bell />
                 {waiting > 0 ? (
-                  <span className="absolute -top-1 -start-1 grid min-w-4 place-items-center rounded-full bg-[#454c39] px-1 text-[10px] text-white">
+                  <span className="absolute -top-1 -start-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] text-white">
                     {toFa(waiting)}
                   </span>
                 ) : null}
@@ -167,12 +173,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
         </header>
 
-        <div className="flex min-h-0 flex-1">
-          <nav className="desk-rail" aria-label="اصلی">
-            <Suspense fallback={null}><DeskLinks main={main} /></Suspense>
-          </nav>
-          <main ref={main} className="desk-main"><div className="page-content">{children}</div></main>
-        </div>
+        <main ref={main} className="desk-main"><div className="page-content">{children}</div></main>
       </div>
 
       <Sheet open={guideOpen} onOpenChange={setGuideOpen}>

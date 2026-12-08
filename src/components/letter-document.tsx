@@ -33,7 +33,7 @@ export function LetterDocument({ letter, code, attachments = [], showTitle, chil
       {showTitle && <h2 className="document-title">{letter.title}</h2>}
       <dl className="mb-5 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
         {details.map(({ label, value }) => (
-          <div key={label} className="rounded-lg bg-[#f4f5ef] px-3 py-2.5">
+          <div key={label} className="rounded-lg bg-muted px-3 py-2.5">
             <dt className="text-[11px] text-muted-foreground">{label}</dt>
             <dd className="mt-1 font-medium">{value}</dd>
           </div>
@@ -50,7 +50,7 @@ export function LetterDocument({ letter, code, attachments = [], showTitle, chil
       {attachments.length > 0 && (
         <ul className="mt-6 grid gap-2">
           {attachments.map((file) => (
-            <li key={file.name} className="flex items-center justify-between gap-2 rounded-xl bg-[#f6f6f7] px-3 py-2 text-xs">
+            <li key={file.name} className="flex items-center justify-between gap-2 rounded-xl bg-muted px-3 py-2 text-xs">
               <span className="inline-flex flex-wrap items-center gap-2"><Paperclip size={14} />{file.name}
                 {file.document && <small className="text-muted-foreground">{file.meta}</small>}
               </span>

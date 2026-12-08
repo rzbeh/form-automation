@@ -40,8 +40,8 @@ export function KindChip({ kind, label }: { kind: LetterKind; label?: string }) 
 export function ProgressMeter({ value }: { value: number }) {
   return (
     <span className="flex items-center gap-2">
-      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-black/10">
-        <span className="block h-full rounded-full bg-black" style={{ width: `${value}%` }} />
+      <span className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+        <span className="block h-full rounded-full bg-primary" style={{ width: `${value}%` }} />
       </span>
       <span className="w-8 text-xs tabular-nums text-muted-foreground">{toFa(value)}٪</span>
     </span>
