@@ -118,6 +118,18 @@ function resolveRule(
   return { ids, mode }
 }
 
+export function parseMultipleChoices(raw: string): string[] | null {
+  if (!raw.trim()) return []
+  try {
+    const values: unknown = JSON.parse(raw)
+    if (!Array.isArray(values) || !values.every((value) => typeof value === "string" && value.trim())) return null
+    if (new Set(values).size !== values.length) return null
+    return values
+  } catch {
+    return null
+  }
+}
+
 export function validateForm(form: FormTemplate, directory = defaultDirectory): string | null {
   if (form.title.trim().length < 3) return "نام فرم را کامل‌تر بنویسید."
   if (form.fields.length === 0) return "حداقل یک فیلد لازم است."
@@ -130,7 +142,7 @@ export function validateForm(form: FormTemplate, directory = defaultDirectory): 
     }
     if (names.has(field.variable)) return `متغیر «${field.variable}» دو بار آمده است.`
     names.add(field.variable)
-    if (field.type === "select" && field.options.filter(Boolean).length < 2) {
+    if ((field.type === "select" || field.type === "multiselect") && new Set(field.options.filter(Boolean)).size < 2) {
       return `فهرست «${field.label}» حداقل دو گزینه می‌خواهد.`
     }
   }
@@ -205,6 +217,13 @@ export function prepareTemplate(
     }
     if (field.type === "number" && parseAmount(entered, true) == null) {
       return { ok: false, error: `«${field.label}» را با عدد بنویسید.` }
+    }
+    if (field.type === "multiselect") {
+      const selected = parseMultipleChoices(entered)
+      if (!selected || selected.some((value) => !field.options.includes(value))) return { ok: false, error: `گزینه‌های معتبر «${field.label}» را انتخاب کنید.` }
+      if (!selected.length && field.required) return { ok: false, error: `«${field.label}» را پر کنید.` }
+      values[field.variable] = selected.join("، ") || "—"
+      continue
     }
     if (field.type === "select" && !field.options.includes(entered)) {
       return { ok: false, error: `یکی از گزینه‌های «${field.label}» را انتخاب کنید.` }

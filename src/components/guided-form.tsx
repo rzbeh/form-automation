@@ -13,6 +13,7 @@ import { EmployeeField } from "@/components/new-letter-view"
 import { RoutePreview } from "@/components/route-preview"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ChoiceSelect, SearchChoice } from "@/components/ui/form-choice"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { formatToman, TODAY } from "@/lib/dates"
@@ -99,10 +100,8 @@ export function GuidedForm({ form }: { form: FormTemplate }) {
           <Input id={id + "-name"} placeholder="مثلاً درخواست خرید تجهیزات" value={form.title} onChange={(event) => update({ ...form, title: event.target.value })} />
         </BuilderField>
         {canChooseScope && <BuilderField id={id + "-scope"} label="چه کسانی فرم را ببینند؟">
-          <select id={id + "-scope"} value={form.companyId} onChange={(event) => update({ ...form, companyId: event.target.value })}>
-            <option value="all">همهٔ واحدها</option>
-            {store.directory.companyOrder.map((key) => <option key={key} value={key}>{store.directory.companies[key].name}</option>)}
-          </select>
+          <ChoiceSelect id={id + "-scope"} value={form.companyId} onChange={(value) => update({ ...form, companyId: value })}
+            items={[{ value: "all", label: "همهٔ واحدها" }, ...store.directory.companyOrder.map((key) => ({ value: key, label: store.directory.companies[key].name }))]} />
         </BuilderField>}
       </section>
       <BuilderQuestions form={form} onChange={update} />
@@ -150,9 +149,8 @@ function BuilderReview({ form, problem, sending, onPublish, onBack }: {
       <div className="studio-section-head"><h2><Route size={18} />مسیر نمونهٔ امضا</h2></div>
       {requester && <div className="studio-info">
         <BuilderField id={id + "-sample"} label="ثبت‌کنندهٔ نمونه">
-          <select id={id + "-sample"} value={requester.id} onChange={(event) => setSelected(event.target.value)}>
-            {eligible.map((user) => <option key={user.id} value={user.id}>{user.name} · {directory.companies[user.companyId].name}</option>)}
-          </select>
+          <SearchChoice id={id + "-sample"} value={requester.id} onChange={setSelected}
+            items={eligible.map((user) => ({ value: user.id, label: user.name + " · " + directory.companies[user.companyId].name }))} />
         </BuilderField>
         {amountFields.length > 0 && <fieldset className="studio-amount">
           <legend>مبلغ نمونه</legend>

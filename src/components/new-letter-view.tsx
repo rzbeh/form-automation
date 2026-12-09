@@ -11,10 +11,11 @@ import { recordHref } from "@/lib/record-href"
 import { formatJalali, formatToman, parseAmount, TODAY, toFa } from "@/lib/dates"
 import { availableForms, correspondenceForm, inputErrors, prepareRequest, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
 import { Button } from "@/components/ui/button"
+import { ChoiceSelect, MultiChoice, SearchChoice, type Choice } from "@/components/ui/form-choice"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Label } from "@/components/ui/label"
-import { validateForm } from "@/lib/forms"
+import { parseMultipleChoices, validateForm } from "@/lib/forms"
 import { useStore } from "@/lib/store"
 import type { Letter, PreparedLetter } from "@/lib/types"
 
@@ -60,8 +61,8 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
     setErrors(issues)
     const first = form.fields.find((field) => issues[field.variable])
     if (first) {
-      const control = event.currentTarget.elements.namedItem(first.variable)
-      if (control instanceof HTMLElement) control.focus()
+      const row = event.currentTarget.querySelector(`[data-request-field="${CSS.escape(first.variable)}"]`)
+      row?.querySelector<HTMLElement>('[role="combobox"], input:not([type="hidden"]), textarea')?.focus()
       return
     }
     const requester = revision ? { ...currentUser, companyId: revision.companyId } : currentUser
@@ -155,7 +156,7 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
 type FieldProps = {
   field: RequestField
   value: string
-  choices?: { value: string; label: string }[]
+  choices?: Choice[]
   disabled?: boolean
   error?: string
   onChange: (value: string) => void
@@ -173,20 +174,21 @@ export function EmployeeField({ field, value, error, choices, disabled, onChange
     "aria-invalid": Boolean(error),
     "aria-describedby": error || hint ? `${id}-help` : undefined,
   }
-  const select = field.type === "date" || field.type === "select"
+  const choicesForField = field.type === "date" ? Array.from({ length: 30 }, (_, index) => ({
+    value: String(index + 1), label: formatJalali({ ...TODAY, d: index + 1 }),
+  })) : choices ?? field.options?.filter(Boolean).map((option) => ({ value: option, label: option })) ?? []
+  const wide = field.type === "textarea" || field.type === "multiselect"
+  const ChoiceControl = choices || choicesForField.length > 6 ? SearchChoice : ChoiceSelect
   return (
-    <div className={`request-field ${field.type === "textarea" ? "wide-field" : ""}`}>
+    <div data-request-field={field.variable} className={`request-field ${wide ? "wide-field" : ""}`}>
       <Label htmlFor={id}>{field.label}{!field.required && <small>اختیاری</small>}</Label>
-      {select ? (
-        <select {...props} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-          <option value="">{field.type === "date" ? "انتخاب تاریخ" : "انتخاب کنید"}</option>
-          {field.type === "date"
-            ? Array.from({ length: 30 }, (_, i) => (
-                <option key={i + 1} value={i + 1}>{formatJalali({ ...TODAY, d: i + 1 })}</option>
-              ))
-            : (choices ?? field.options?.filter(Boolean).map(option => ({ value: option, label: option })))
-              ?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+      {field.type === "multiselect" ? (
+        <MultiChoice {...props} items={choicesForField} value={parseMultipleChoices(value) ?? []}
+          disabled={disabled} onChange={(selected) => onChange(selected.length ? JSON.stringify(selected) : "")} />
+      ) : field.type === "date" || field.type === "select" ? (
+        <ChoiceControl {...props} items={choicesForField} disabled={disabled}
+          placeholder={field.type === "date" ? "انتخاب تاریخ" : choices || choicesForField.length > 6 ? "جستجو و انتخاب" : "انتخاب کنید"}
+          {...(ChoiceControl === ChoiceSelect ? { clearable: !field.required } : {})} onChange={onChange} />
       ) : field.type === "textarea" ? (
         <Textarea {...props} rows={3} onChange={(event) => onChange(event.target.value)} />
       ) : (

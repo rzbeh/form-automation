@@ -76,7 +76,7 @@ export type Letter = {
 
 export type PreparedLetter = Omit<Letter, "id" | "code" | "status" | "thread" | "attachments">
 
-export type FieldType = "text" | "textarea" | "number" | "amount" | "date" | "select"
+export type FieldType = "text" | "textarea" | "number" | "amount" | "date" | "select" | "multiselect"
 
 export type FormField = {
   id: string

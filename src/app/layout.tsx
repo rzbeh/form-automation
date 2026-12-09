@@ -1,3 +1,4 @@
+import { DirectionProvider } from "@base-ui/react/direction-provider"
 import type { Metadata } from "next"
 import "@fontsource-variable/vazirmatn"
 import { ThemeProvider } from "next-themes"
@@ -8,6 +9,7 @@ import "./globals.css"
 import "./workspace.css"
 import "./requests.css"
 import "./form-studio.css"
+import "./form-controls.css"
 
 export const metadata: Metadata = {
   title: "نامی طیور · کارتابل",
@@ -19,10 +21,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="fa" dir="rtl" className="h-full antialiased" suppressHydrationWarning>
       <body className="h-svh overflow-hidden font-sans text-foreground">
         <ThemeProvider forcedTheme="light" enableSystem={false}>
-          <StoreProvider>
-            <Shell>{children}</Shell>
-            <Toaster position="top-center" />
-          </StoreProvider>
+          <DirectionProvider direction="rtl">
+            <StoreProvider>
+              <Shell>{children}</Shell>
+              <Toaster position="top-center" />
+            </StoreProvider>
+          </DirectionProvider>
         </ThemeProvider>
       </body>
     </html>

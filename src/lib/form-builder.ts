@@ -10,7 +10,8 @@ export const fieldTypes: { id: FieldType; label: string }[] = [
   { id: "number", label: "عدد" },
   { id: "amount", label: "مبلغ" },
   { id: "date", label: "تاریخ" },
-  { id: "select", label: "فهرست انتخابی" },
+  { id: "select", label: "انتخاب یک گزینه" },
+  { id: "multiselect", label: "انتخاب چند گزینه" },
 ]
 export const starters: { kind: Starter; label: string; description: string }[] = [
   { kind: "repair", label: "تعمیر تجهیزات", description: "محل خرابی، شرح مشکل و هزینه تعمیر" },
@@ -94,8 +95,9 @@ export function addSuggestedField(form: FormTemplate, suggestion: FormField): Fo
 export function addWrittenQuestion(form: FormTemplate, question: Pick<FormField, "label" | "type" | "required" | "options">): FormTemplate {
   const title = question.label.trim()
   if (title.length < 2 || form.fields.some((f) => f.label === title)) return form
-  const options = question.type === "select" ? [...new Set(question.options.map((option) => option.trim()).filter(Boolean))] : []
-  if (question.type === "select" && options.length < 2) return form
+  const isChoice = question.type === "select" || question.type === "multiselect"
+  const options = isChoice ? [...new Set(question.options.map((option) => option.trim()).filter(Boolean))] : []
+  if (isChoice && options.length < 2) return form
   let index = form.fields.length + 1
   while (form.fields.some((f) => f.variable === "پرسش" + index)) index++
   return appendQuestion(form, { ...field("پرسش" + index, title, question.type, options), required: question.required })
@@ -117,6 +119,7 @@ export function exampleValues(form: FormTemplate, amount: number): Record<string
     if (f.type === "amount") return [f.variable, String(amount)]
     if (f.type === "date") return [f.variable, f.id === "پایان" ? "20" : "18"]
     if (f.type === "number") return [f.variable, "۲"]
+    if (f.type === "multiselect") return [f.variable, JSON.stringify(f.options.filter(Boolean).slice(0, 2))]
     if (f.type === "select") return [f.variable, f.options.find(Boolean) ?? ""]
     return [f.variable, examples[f.variable] ?? `نمونهٔ ${f.label}`]
   }))

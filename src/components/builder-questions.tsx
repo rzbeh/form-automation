@@ -1,17 +1,18 @@
 "use client"
 
-import { ArrowDown, ArrowUp, CalendarDays, Check, CircleDollarSign, Hash, ListChecks, Pencil, Plus, Text, TextCursorInput, Trash2 } from "lucide-react"
+import { ArrowDown, ArrowUp, CalendarDays, Check, CircleDollarSign, Hash, ListChecks, Pencil, Plus, Text, TextCursorInput, Trash2, XIcon } from "lucide-react"
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ChoiceSelect } from "@/components/ui/form-choice"
 import { toFa } from "@/lib/dates"
 import { addSuggestedField, addWrittenQuestion, deleteQuestion, fieldTypes, moveBuilderItem, suggestedFields, updateQuestion } from "@/lib/form-builder"
 import { SYSTEM_VARIABLES } from "@/lib/forms"
 import type { FieldType, FormField, FormTemplate } from "@/lib/types"
 
-const icons = { text: TextCursorInput, textarea: Text, number: Hash, amount: CircleDollarSign, date: CalendarDays, select: ListChecks }
+const icons = { text: TextCursorInput, textarea: Text, number: Hash, amount: CircleDollarSign, date: CalendarDays, select: ListChecks, multiselect: ListChecks }
 
 export function BuilderField({ label, children, id }: { label: string; children: ReactNode; id?: string }) {
   return <div className="studio-field"><label htmlFor={id}>{label}</label>{children}</div>
@@ -71,10 +72,22 @@ function QuestionDialog({ form, field, onChange, onClose }: {
   const [label, setLabel] = useState(field?.label ?? "")
   const [type, setType] = useState<FieldType>(field?.type ?? "text")
   const [required, setRequired] = useState(field?.required ?? true)
-  const [options, setOptions] = useState(field?.options.join("\n") ?? "")
+  const [options, setOptions] = useState(field?.options ?? [])
+  const [optionDraft, setOptionDraft] = useState("")
+  const isChoice = type === "select" || type === "multiselect"
   const [variable, setVariable] = useState(field?.variable ?? "")
   const [confirm, setConfirm] = useState(false)
   const [error, setError] = useState("")
+
+  function addOption() {
+    const next = optionDraft.trim()
+    if (!next) return
+    if (options.includes(next)) { setError("این گزینه قبلاً اضافه شده است."); return }
+    setOptions([...options, next])
+    setOptionDraft("")
+    setError("")
+    document.getElementById(id + "-options")?.focus()
+  }
 
   function save(event: FormEvent) {
     event.preventDefault()
@@ -83,8 +96,8 @@ function QuestionDialog({ form, field, onChange, onClose }: {
       setError("یک عنوان تازه با دست‌کم دو حرف بنویسید.")
       return
     }
-    const choices = type === "select" ? [...new Set(options.split("\n").map((option) => option.trim()).filter(Boolean))] : []
-    if (type === "select" && choices.length < 2) { setError("دست‌کم دو گزینهٔ متفاوت بنویسید."); return }
+    const choices = isChoice ? [...new Set([...options, optionDraft.trim()].filter(Boolean))] : []
+    if (isChoice && choices.length < 2) { setError("دست‌کم دو گزینهٔ متفاوت بنویسید."); return }
     if (field) {
       const key = variable.trim()
       if (!/^[\u0600-\u06FFa-zA-Z][\u0600-\u06FFa-zA-Z0-9]*$/.test(key) ||
@@ -113,14 +126,32 @@ function QuestionDialog({ form, field, onChange, onClose }: {
           <Input id={id + "-title"} value={label} placeholder="مثلاً چه کالایی لازم دارید؟" onChange={(event) => setLabel(event.target.value)} />
         </BuilderField>
         <BuilderField label="نوع پاسخ" id={id + "-type"}>
-          <select id={id + "-type"} value={type} onChange={(event) => setType(event.target.value as FieldType)}>
-            {fieldTypes.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-          </select>
+          <ChoiceSelect id={id + "-type"} value={type} onChange={(value) => { setType(value as FieldType); setError("") }}
+            items={fieldTypes.map((choice) => ({ value: choice.id, label: choice.label }))} />
         </BuilderField>
-        {type === "select" && <BuilderField id={id + "-options"} label="گزینه‌ها (هر گزینه در یک سطر)">
-          <Textarea id={id + "-options"} value={options} rows={3} onChange={(event) => setOptions(event.target.value)} />
+        {isChoice && <BuilderField id={id + "-options"} label="گزینه‌های پاسخ">
+          <div className="studio-option-entry">
+            <Input id={id + "-options"} value={optionDraft} placeholder="عنوان گزینهٔ جدید"
+              onChange={(event) => setOptionDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return
+                event.preventDefault()
+                addOption()
+              }} />
+            <Button type="button" variant="outline" aria-label="افزودن گزینه" onClick={addOption} disabled={!optionDraft.trim()}><Plus />افزودن</Button>
+          </div>
+          {options.length > 0 && <ul aria-label="گزینه‌های فعلی" className="studio-option-list">
+            {options.map((option) => <li className="choice-chip" key={option}>
+              <span>{option}</span>
+              <Button type="button" variant="ghost" className="choice-icon" aria-label={`حذف گزینهٔ ${option}`}
+                onClick={() => setOptions((current) => current.filter((value) => value !== option))}><XIcon /></Button>
+            </li>)}
+          </ul>}
         </BuilderField>}
-        <label className="studio-check"><input type="checkbox" checked={required} onChange={(event) => setRequired(event.target.checked)} />پاسخ الزامی</label>
+        <div className="studio-check">
+          <Checkbox id={id + "-required"} checked={required} onCheckedChange={setRequired} />
+          <label htmlFor={id + "-required"}>پاسخ الزامی</label>
+        </div>
         {field && <details className="studio-details">
           <summary>کد پاسخ در متن نامه</summary>
           <BuilderField id={id + "-key"} label="کد پاسخ"><Input id={id + "-key"} value={variable} onChange={(event) => setVariable(event.target.value)} /></BuilderField>

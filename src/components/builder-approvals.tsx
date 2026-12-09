@@ -5,6 +5,8 @@ import { useId, useRef, useState, type FormEvent } from "react"
 import { BuilderField, BuilderMoves } from "@/components/builder-questions"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ChoiceSelect, SearchChoice } from "@/components/ui/form-choice"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Input } from "@/components/ui/input"
 import { moveBuilderItem } from "@/lib/form-builder"
 import { rulesForForm } from "@/lib/forms"
@@ -27,6 +29,7 @@ const conditions: Record<RouteWhen, string> = {
 
 export function BuilderApprovals({ form, onChange }: { form: FormTemplate; onChange: (form: FormTemplate) => void }) {
   const { directory } = useStore()
+  const methodId = useId()
   const [editing, setEditing] = useState<RouteRule | "new" | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const rules = rulesForForm(form)
@@ -59,16 +62,16 @@ export function BuilderApprovals({ form, onChange }: { form: FormTemplate; onCha
 
   return <section className="surface studio-panel">
     <div className="studio-section-head"><h2>چه کسی فرم را امضا می‌کند؟</h2></div>
-    <fieldset className="studio-methods">
-      <legend className="sr-only">روال امضا</legend>
+    <RadioGroup className="studio-methods" aria-label="روال امضا" value={form.policy ?? "custom"}
+      onValueChange={(value) => choose(value as (typeof methods)[number]["id"])}>
       {methods.map(({ id, name, description, icon: Icon }) => (
-        <label key={id} className="studio-method">
-          <input type="radio" name="approval-method" checked={(form.policy ?? "custom") === id} onChange={() => choose(id)} />
+        <label key={id} htmlFor={methodId + id} className="studio-method">
+          <RadioGroupItem id={methodId + id} value={id} />
           <Icon size={22} />
           <span><strong>{name}</strong><small>{description}</small></span>
         </label>
       ))}
-    </fieldset>
+    </RadioGroup>
     {rules.length > 0 && <ol className="studio-list">
       {rules.map((rule, index) => (
         <li className="studio-row" key={rule.id}>
@@ -106,7 +109,7 @@ function ApproverDialog({ form, rule, onSave, onRemove, onClose }: {
   const [title, setTitle] = useState(rule?.title ?? "")
   const [when, setWhen] = useState<RouteWhen>(rule?.when ?? "always")
   const [error, setError] = useState("")
-  const companyOptions = directory.companyOrder.map((key) => <option key={key} value={key}>{directory.companies[key].name}</option>)
+  const companyOptions = directory.companyOrder.map((key) => ({ value: key, label: directory.companies[key].name }))
   const scope = roleCompany || form.companyId
   const roleLabel = directory.roles.find((role) => role.id === roleId)?.name
   const user = directory.userById(person)
@@ -138,48 +141,43 @@ function ApproverDialog({ form, rule, onSave, onRemove, onClose }: {
       </DialogHeader>
       <form className="studio-fields" onSubmit={save} onChange={() => setError("")}>
         <BuilderField id={id + "-kind"} label="ارجاع به">
-          <select id={id + "-kind"} value={kind} onChange={(event) => {
-            const next = event.target.value as RouteKind
-            setKind(next)
-            setWhen(next === "holding-pair" ? "above-company" : next === "ceo" ? "above-group" : "always")
-          }}>
-            {(Object.keys(kinds) as RouteKind[]).map((key) => <option key={key} value={key}>{kinds[key]}</option>)}
-          </select>
+          <ChoiceSelect id={id + "-kind"} value={kind} items={Object.entries(kinds).map(([value, label]) => ({ value, label }))}
+            onChange={(value) => {
+              const next = value as RouteKind
+              setKind(next)
+              setError("")
+              setWhen(next === "holding-pair" ? "above-company" : next === "ceo" ? "above-group" : "always")
+            }} />
         </BuilderField>
-        {kind === "person" && <>
+        {kind === "person" && <div className="studio-info">
           <BuilderField id={id + "-person-unit"} label="واحد امضاکننده">
-            <select id={id + "-person-unit"} value={personCompany} onChange={(event) => { setPersonCompany(event.target.value); setPerson("") }}>
-              <option value="">همهٔ واحدها</option>{companyOptions}
-            </select>
+            <ChoiceSelect id={id + "-person-unit"} value={personCompany || "all"} items={[{ value: "all", label: "همهٔ واحدها" }, ...companyOptions]}
+              onChange={(value) => { setPersonCompany(value === "all" ? "" : value); setPerson(""); setError("") }} />
           </BuilderField>
           <BuilderField id={id + "-person"} label="نام امضاکننده">
-            <select id={id + "-person"} value={person} onChange={(event) => setPerson(event.target.value)}>
-              <option value="">انتخاب شخص</option>
-              {directory.users.filter((item) => !personCompany || item.companyId === personCompany).map((item) =>
-                <option key={item.id} value={item.id}>{item.name} · {directory.companies[item.companyId].name}</option>)}
-            </select>
+            <SearchChoice id={id + "-person"} value={person} onChange={(value) => { setPerson(value); setError("") }}
+              items={directory.users.filter((item) => !personCompany || item.companyId === personCompany).map((item) => ({
+                value: item.id, label: item.name + " · " + directory.companies[item.companyId].name,
+              }))} />
           </BuilderField>
-        </>}
-        {kind === "role" && <>
+        </div>}
+        {kind === "role" && <div className="studio-info">
           <BuilderField id={id + "-role-unit"} label="واحد امضاکننده">
-            <select id={id + "-role-unit"} value={roleCompany} onChange={(event) => setRoleCompany(event.target.value)}>
-              <option value="">واحد ثبت‌کننده</option>{companyOptions}
-            </select>
+            <ChoiceSelect id={id + "-role-unit"} value={roleCompany || "source"} items={[{ value: "source", label: "واحد ثبت‌کننده" }, ...companyOptions]}
+              onChange={(value) => { setRoleCompany(value === "source" ? "" : value); setError("") }} />
           </BuilderField>
           <BuilderField id={id + "-role"} label="نقش امضاکننده">
-            <select id={id + "-role"} value={roleId} onChange={(event) => setRoleId(event.target.value)}>
-              <option value="">انتخاب نقش</option>{directory.roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
-            </select>
+            <SearchChoice id={id + "-role"} value={roleId} onChange={(value) => { setRoleId(value); setError("") }}
+              items={directory.roles.map((role) => ({ value: role.id, label: role.name }))} />
           </BuilderField>
-        </>}
+        </div>}
         <details className="studio-details">
           <summary>نام مرحله و شرط مبلغ</summary>
-          <div className="studio-fields">
+          <div className="studio-info">
             <BuilderField id={id + "-name"} label="نام مرحله (اختیاری)"><Input id={id + "-name"} value={title} onChange={(event) => setTitle(event.target.value)} /></BuilderField>
             <BuilderField id={id + "-when"} label="زمان ارجاع">
-              <select id={id + "-when"} value={when} onChange={(event) => setWhen(event.target.value as RouteWhen)}>
-                {(Object.keys(conditions) as RouteWhen[]).map((value) => <option key={value} value={value}>{conditions[value]}</option>)}
-              </select>
+              <ChoiceSelect id={id + "-when"} value={when} onChange={(value) => setWhen(value as RouteWhen)}
+                items={Object.entries(conditions).map(([value, label]) => ({ value, label }))} />
             </BuilderField>
           </div>
         </details>

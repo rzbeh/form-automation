@@ -1,0 +1,116 @@
+:root { --form-control-height: 44px; }
+
+.choice-control {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--form-control-height);
+  border: 1px solid var(--input);
+  border-radius: 9px;
+  background: var(--sheet);
+  color: var(--foreground);
+  font-size: 14px;
+}
+.choice-trigger { height: var(--form-control-height); padding-inline: 12px; }
+.choice-control:focus-within { outline: 2px solid var(--ring); outline-offset: 1px; }
+.choice-control:has([data-invalid]), .choice-control:has([aria-invalid="true"]), .choice-control[aria-invalid="true"] { border-color: var(--destructive); }
+.choice-control:has(input:disabled), .choice-trigger:disabled { opacity: .6; background: var(--muted); }
+.choice-search-input {
+  min-width: 0;
+  flex: 1;
+  width: auto;
+  min-height: calc(var(--form-control-height) - 2px);
+  height: auto;
+  border: 0;
+  background: transparent;
+  padding-inline: 11px 2px;
+  color: inherit;
+  font: inherit;
+}
+.choice-search-input:focus { outline: none; box-shadow: none; }
+.choice-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  min-width: 28px;
+  height: 28px;
+  margin-inline-end: 3px;
+  border-radius: 6px;
+  color: var(--desk-muted);
+}
+.choice-icon:hover, .choice-icon:focus-visible { background: var(--muted); color: var(--foreground); }
+.choice-menu {
+  z-index: 65;
+  width: var(--anchor-width);
+  min-width: min(9rem, var(--anchor-width));
+  max-width: calc(100vw - 24px);
+  max-height: min(280px, var(--available-height));
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--input);
+  border-radius: 9px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 20px rgb(23 39 38 / .12);
+}
+.choice-menu :is(.choice-item, .choice-select-item) { min-height: 38px; }
+.choice-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 9px;
+  border-radius: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.choice-item span { min-width: 0; overflow-wrap: anywhere; }
+.choice-item[data-highlighted], .choice-menu .choice-select-item[data-highlighted] { background: var(--accent); }
+.choice-item[data-selected] { color: var(--primary); }
+.choice-menu .choice-select-item { padding-inline: 29px 7px; }
+.choice-select-item > .absolute { inset-inline: 8px auto; }
+.choice-select-item span { white-space: normal; overflow-wrap: anywhere; }
+.choice-empty { display: block; padding: 9px; color: var(--desk-muted); font-size: 13px; }
+.choice-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 4px 7px; }
+.choice-chips-input { min-width: 108px; min-height: 32px; padding-inline: 4px; }
+.choice-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  padding-inline: 8px 1px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--primary);
+  font-size: 12px;
+}
+.choice-chip span { min-width: 0; overflow-wrap: anywhere; }
+.choice-chip .choice-icon { min-width: 24px; height: 28px; padding: 0; margin: 0; }
+.form-checkbox {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  border: 1px solid var(--input);
+  border-radius: 5px;
+  background: var(--sheet);
+}
+.form-checkbox[data-checked] { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.form-checkbox:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.studio-dialog > form .studio-option-list button[data-slot="button"] { min-height: 28px; }
+
+.form-radio {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  border: 1px solid var(--input);
+  border-radius: 50%;
+  background: var(--sheet);
+}
+.form-radio[data-checked] { border-color: var(--primary); }
+.form-radio [data-slot="radio-group-indicator"] { width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
+.form-radio:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.studio-method:has(.form-radio[data-checked]) { border-color: var(--ring); background: var(--accent); }
+.admin-fields input:not([type="hidden"], .choice-search-input) { min-height: var(--form-control-height); }

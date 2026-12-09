@@ -1,5 +1,5 @@
 import { day, fromFaDigits, parseAmount, TODAY } from "./dates"
-import { canFileForm, prepareTemplate } from "./forms"
+import { canFileForm, parseMultipleChoices, prepareTemplate } from "./forms"
 import { defaultDirectory, type Directory, type User } from "./org"
 import type { CreatableKind, FormField, FormTemplate, Letter, PreparedLetter } from "./types"
 import { canCreate, makeStep, prepareLetter, type Result } from "./workflow"
@@ -100,6 +100,11 @@ export function inputErrors(form: EmployeeForm, values: Record<string, string>) 
     if (!value) {
       if (field.required) errors[field.variable] = `«${field.label}» را تکمیل کنید.`
       continue
+    }
+    if (field.type === "multiselect") {
+      const selected = parseMultipleChoices(value)
+      if (!selected || selected.some((option) => !field.options?.includes(option))) errors[field.variable] = `گزینه‌های معتبر «${field.label}» را انتخاب کنید.`
+      else if (field.required && !selected.length) errors[field.variable] = `«${field.label}» را تکمیل کنید.`
     }
     if (field.type === "amount" || field.type === "number") {
       const decimal = field.type === "number" && !field.integer

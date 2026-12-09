@@ -2,10 +2,12 @@
 
 import { Building2, ChevronLeft, FileText, Plus, Search, Settings2, ShieldCheck, UsersRound } from "lucide-react"
 import Link from "next/link"
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { toast } from "sonner"
 import { Avatar } from "@/components/person"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { ChoiceSelect, SearchChoice } from "@/components/ui/form-choice"
 import { Input } from "@/components/ui/input"
 import { standardForms } from "@/lib/employee-forms"
 import { fromFaDigits, toFa } from "@/lib/dates"
@@ -25,7 +27,6 @@ const tabs = [
 type Tab = (typeof tabs)[number]["id"]
 const singular = { company: "واحد", role: "نقش", user: "کاربر" }
 const access: Record<Permission, string> = { admin: "مدیریت سامانه", forms: "ساخت و انتشار فرم", reports: "گزارش فعالیت‌های واحد" }
-const selectClass = "h-10 w-full rounded-lg border bg-background px-3 text-sm"
 
 export function BackOffice() {
   const { currentUser, directory, hydrated } = useStore()
@@ -105,6 +106,10 @@ function OrganizationEditor({ kind, id, onClose }: { kind: keyof typeof singular
   const user = kind === "user" ? directory.userById(id) : undefined
   const role = kind === "role" ? directory.roles.find((item) => item.id === id) : undefined
   const [error, setError] = useState("")
+  const fieldId = useId()
+  const [manager, setManager] = useState(company ? directory.companyManager[company.id] ?? "" : "")
+  const [companyId, setCompanyId] = useState(user?.companyId ?? "")
+  const [roleId, setRoleId] = useState(user?.roleId ?? "")
   const nameInput = useRef<HTMLInputElement>(null)
   useEffect(() => { nameInput.current?.focus() }, [])
   const [permissions, setPermissions] = useState<Permission[]>(role?.permissions ?? [])
@@ -118,12 +123,12 @@ function OrganizationEditor({ kind, id, onClose }: { kind: keyof typeof singular
     let change: OrganizationChange
     if (kind === "company") {
       const next: Company = { id: recordId, name, full: field("full"), place: field("place") }
-      change = { kind, company: next, managerId: field("manager") }
+      change = { kind, company: next, managerId: manager }
     } else if (kind === "role") {
       const next: Role = { id: recordId, name, permissions }
       change = { kind, role: next }
     } else {
-      const next: User = { bg: "#fff0ce", fg: "#73521c", ...user, id: recordId, name, title: field("title"), companyId: field("company"), roleId: field("role") }
+      const next: User = { bg: "#fff0ce", fg: "#73521c", ...user, id: recordId, name, title: field("title"), companyId, roleId }
       change = { kind, user: next }
     }
     const issue = saveOrganization(change)
@@ -133,7 +138,7 @@ function OrganizationEditor({ kind, id, onClose }: { kind: keyof typeof singular
   }
 
   return (
-    <form className="surface grid min-w-0 gap-4 p-4 lg:sticky lg:top-2" onSubmit={submit}>
+    <form className="surface admin-fields grid min-w-0 gap-4 p-4 lg:sticky lg:top-2" onSubmit={submit}>
       <h2 className="font-semibold">{id ? `ویرایش ${singular[kind]}` : `${singular[kind]} جدید`}</h2>
       <Field label={kind === "company" ? "نام کوتاه واحد" : kind === "role" ? "نام نقش" : "نام و نام خانوادگی"}>
         <Input ref={nameInput} name="name" required minLength={2} maxLength={100} defaultValue={company?.name ?? user?.name ?? role?.name} />
@@ -142,36 +147,30 @@ function OrganizationEditor({ kind, id, onClose }: { kind: keyof typeof singular
         <Field label="نام کامل واحد"><Input name="full" required minLength={2} maxLength={140} defaultValue={company?.full} /></Field>
         <Field label="محل یا بخش"><Input name="place" maxLength={100} defaultValue={company?.place} /></Field>
         {company && <Field label="مدیر واحد">
-          <select aria-label="مدیر واحد" name="manager" className={selectClass} defaultValue={directory.companyManager[company.id] ?? ""}>
-            <option value="">انتخاب مدیر</option>
-            {directory.users.filter((person) => person.companyId === company.id).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
-          </select>
+          <SearchChoice id={fieldId + "-manager"} aria-label="مدیر واحد" value={manager} onChange={setManager} placeholder="جستجوی مدیر"
+            items={directory.users.filter((person) => person.companyId === company.id).map((person) => ({ value: person.id, label: person.name }))} />
         </Field>}
       </>}
       {kind === "user" && <>
         <Field label="سمت شغلی"><Input name="title" required minLength={2} maxLength={100} defaultValue={user?.title} /></Field>
         <Field label="واحد کاربر">
-          <select aria-label="واحد کاربر" name="company" className={selectClass} required defaultValue={user?.companyId ?? ""}>
-            <option value="">انتخاب واحد</option>
-            {directory.companyOrder.map((key) => <option key={key} value={key}>{directory.companies[key].name}</option>)}
-          </select>
+          <ChoiceSelect id={fieldId + "-company"} aria-label="واحد کاربر" value={companyId} onChange={setCompanyId} placeholder="انتخاب واحد"
+            items={directory.companyOrder.map((key) => ({ value: key, label: directory.companies[key].name }))} />
         </Field>
         <Field label="نقش کاربر">
-          <select aria-label="نقش کاربر" name="role" className={selectClass} required defaultValue={user?.roleId ?? ""}>
-            <option value="">انتخاب نقش</option>
-            {directory.roles.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
+          <SearchChoice id={fieldId + "-role"} aria-label="نقش کاربر" value={roleId} onChange={setRoleId} placeholder="جستجوی نقش"
+            items={directory.roles.map((item) => ({ value: item.id, label: item.name }))} />
         </Field>
       </>}
       {kind === "role" && (
         <fieldset className="grid gap-3">
           <legend className="mb-2 text-sm font-medium">دسترسی‌ها</legend>
           {(Object.keys(access) as Permission[]).map((permission) => (
-            <label key={permission} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4 accent-primary" checked={permissions.includes(permission)}
-                onChange={(event) => setPermissions(event.target.checked ? [...permissions, permission] : permissions.filter((item) => item !== permission))} />
-              {access[permission]}
-            </label>
+            <div key={permission} className="flex items-center gap-2 text-sm">
+              <Checkbox id={fieldId + permission} checked={permissions.includes(permission)}
+                onCheckedChange={(checked) => setPermissions(checked ? [...permissions, permission] : permissions.filter((item) => item !== permission))} />
+              <label htmlFor={fieldId + permission}>{access[permission]}</label>
+            </div>
           ))}
         </fieldset>
       )}
@@ -218,6 +217,7 @@ function WorkflowEditor() {
   const { directory, saveOrganization } = useStore()
   const [error, setError] = useState("")
   const { workflow } = directory
+  const fieldId = useId()
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -234,7 +234,7 @@ function WorkflowEditor() {
   }
 
   return (
-    <form className="surface grid max-w-2xl gap-5 p-4" onSubmit={submit}>
+    <form className="surface admin-fields grid max-w-2xl gap-5 p-4" onSubmit={submit}>
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="mb-3 font-semibold">سقف ارجاع مالی</legend>
         <Field label="سقف شرکت (تومان)"><Input name="companyCeiling" inputMode="numeric" dir="ltr" required defaultValue={workflow.companyCeiling} /></Field>
@@ -242,10 +242,10 @@ function WorkflowEditor() {
       </fieldset>
       <fieldset className="grid gap-3 border-t pt-3">
         <legend className="font-semibold">فرم‌های پیش‌فرض قابل ارسال</legend>
-        {standardForms.map((form) => <label key={form.kind} className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name={form.kind} className="size-4 accent-primary" defaultChecked={!workflow.hiddenForms.includes(form.kind)} />
-          {form.title}
-        </label>)}
+        {standardForms.map((form) => <div key={form.kind} className="flex items-center gap-2 text-sm">
+          <Checkbox id={fieldId + form.kind} name={form.kind} defaultChecked={!workflow.hiddenForms.includes(form.kind)} />
+          <label htmlFor={fieldId + form.kind}>{form.title}</label>
+        </div>)}
       </fieldset>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <Button type="submit" className="w-fit">ذخیره تنظیمات</Button>

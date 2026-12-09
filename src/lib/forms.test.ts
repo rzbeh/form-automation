@@ -287,3 +287,24 @@ test("editing or deleting an existing question updates its references without da
   assert.ok(!removed.body.includes("{{جزئیات}}"))
   assert.ok(removed.body.includes("{{نام}} در بخش {{شرکت}}"))
 })
+
+test("searchable multiple-choice answers preserve all selected values and reject unknown options", () => {
+  const author = userById("sara")!
+  const editor = userById("kamran")!
+  const template = addWrittenQuestion(startFromPreset("general", editor), {
+    label: "واحدهای مقصد", required: true, type: "multiselect", options: ["کنترل، کیفیت", "فروش و پخش"],
+  })
+  const field = template.fields.at(-1)!
+  const values = { شرح: "ارسال مدارک تحویل", [field.variable]: JSON.stringify(field.options) }
+  const choice = availableForms(author, [template]).find((form) => form.kind === "custom")!
+  assert.deepEqual(inputErrors(choice, values), {})
+  const prepared = prepareRequest(choice, author, values, TODAY)
+  assert.ok(prepared.ok)
+  assert.ok(prepared.letter.body.includes("کنترل، کیفیت، فروش و پخش"))
+  const registered = registerLetter([], prepared.letter)
+  assert.equal(registered.requestValues?.[field.variable], values[field.variable])
+  for (const invalid of ["[]", '["مقصد نامعتبر"]', '["فروش و پخش","فروش و پخش"]']) {
+    assert.ok(inputErrors(choice, { ...values, [field.variable]: invalid })[field.variable])
+    assert.equal(prepareTemplate(template, author.id, { ...values, [field.variable]: invalid }, TODAY).ok, false)
+  }
+})
