@@ -118,3 +118,6 @@
   .request-actions>span { flex-basis: 100%; }
   .request-actions .primary-action { flex: 1; }
 }
+
+.request-field-heading { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 4px 8px; }
+.request-field-heading button { color: var(--primary); }

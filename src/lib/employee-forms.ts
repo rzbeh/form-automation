@@ -1,4 +1,4 @@
-import { day, fromFaDigits, parseAmount, TODAY } from "./dates"
+import { day, fromFaDigits, parseAmount, TODAY, toFa } from "./dates"
 import { canFileForm, parseMultipleChoices, prepareTemplate } from "./forms"
 import { defaultDirectory, type Directory, type User } from "./org"
 import type { CreatableKind, FormField, FormTemplate, Letter, PreparedLetter } from "./types"
@@ -27,8 +27,8 @@ export const correspondenceForm: EmployeeForm = {
   title: "نامه جدید",
   description: "",
   fields: [
-    { variable: "company", label: "شرکت گیرنده", type: "select", required: true },
-    { variable: "recipient", label: "گیرنده", type: "select", required: true },
+    { variable: "company", label: "شرکت‌های مقصد", type: "multiselect", required: true },
+    { variable: "recipient", label: "گیرندگان", type: "multiselect", required: true },
     { variable: "subject", label: "موضوع نامه", type: "text", required: true },
     { variable: "body", label: "متن نامه", type: "textarea", required: true, minLength: 8 },
     { variable: "needed", label: "مهلت پاسخ", type: "date", required: true },
@@ -93,6 +93,12 @@ export function formHref(form: EmployeeForm) {
   return `/letters/new?${query}`
 }
 
+// Existing correspondence stores a single company and recipient as plain IDs.
+export function readCorrespondenceSelection(value = "") {
+  const saved = value.trim()
+  return saved.startsWith("[") ? parseMultipleChoices(saved) : saved ? [saved] : []
+}
+
 export function inputErrors(form: EmployeeForm, values: Record<string, string>) {
   const errors: Record<string, string> = {}
   for (const field of form.fields) {
@@ -102,8 +108,8 @@ export function inputErrors(form: EmployeeForm, values: Record<string, string>) 
       continue
     }
     if (field.type === "multiselect") {
-      const selected = parseMultipleChoices(value)
-      if (!selected || selected.some((option) => !field.options?.includes(option))) errors[field.variable] = `گزینه‌های معتبر «${field.label}» را انتخاب کنید.`
+      const selected = form.kind === "correspondence" ? readCorrespondenceSelection(value) : parseMultipleChoices(value)
+      if (!selected || (field.options && selected.some((option) => !field.options?.includes(option)))) errors[field.variable] = `گزینه‌های معتبر «${field.label}» را انتخاب کنید.`
       else if (field.required && !selected.length) errors[field.variable] = `«${field.label}» را تکمیل کنید.`
     }
     if (field.type === "amount" || field.type === "number") {
@@ -167,9 +173,21 @@ export function prepareRequest(form: EmployeeForm, user: User, values: Record<st
 
 function prepareFromFields(form: EmployeeForm, user: User, values: Record<string, string>, today: typeof TODAY, directory: Directory): Result<PreparedLetter> {
   if (form.kind === "correspondence") {
-    const recipient = directory.userById(values.recipient)
-    if (!recipient || recipient.companyId !== values.company || recipient.id === user.id) {
-      return { ok: false, error: "گیرنده‌ای از شرکت انتخاب‌شده تعیین کنید." }
+    const destinations = readCorrespondenceSelection(values.company)
+    const recipientIds = readCorrespondenceSelection(values.recipient)
+    if (!destinations?.length || destinations.some((id) => !Object.hasOwn(directory.companies, id))) {
+      return { ok: false, error: "شرکت‌های مقصد را از فهرست انتخاب کنید." }
+    }
+    const recipients: User[] = []
+    for (const id of recipientIds ?? []) {
+      const recipient = directory.userById(id)
+      if (!recipient || recipient.id === user.id || !destinations.includes(recipient.companyId)) {
+        return { ok: false, error: "گیرندگان را از میان کارکنان شرکت‌های مقصد انتخاب کنید." }
+      }
+      recipients.push(recipient)
+    }
+    if (!recipients.length || destinations.some((id) => !recipients.some((recipient) => recipient.companyId === id))) {
+      return { ok: false, error: "برای هر شرکت مقصد دست‌کم یک گیرنده انتخاب کنید." }
     }
     const title = values.subject?.trim()
     const body = values.body?.trim()
@@ -177,11 +195,19 @@ function prepareFromFields(form: EmployeeForm, user: User, values: Record<string
     if (!title || !body || body.length < 8 || !Number.isInteger(due) || due < 1 || due > 30) {
       return { ok: false, error: "موضوع، متن و مهلت پاسخ را تکمیل کنید." }
     }
+    const first = recipients[0]
+    const multiple = recipients.length > 1
     return { ok: true, message: "نامه آماده ارسال است.", letter: {
       kind: "correspondence", title, body, requesterId: user.id, companyId: user.companyId,
-      summary: directory.companies[recipient.companyId].name + " · " + recipient.name,
+      summary: multiple
+        ? `${toFa(recipients.length)} گیرنده · ${toFa(destinations.length)} شرکت مقصد`
+        : directory.companies[first.companyId].name + " · " + first.name,
       createdAt: today, deadline: day(due), priority: "normal",
-      steps: [makeStep("recipient", "بررسی نامه", "sequential", [recipient.id])],
+      steps: [makeStep("recipient", "بررسی نامه", multiple ? "parallel" : "sequential", recipients.map((recipient) => recipient.id))],
+      additionalFields: multiple ? destinations.map((id) => ({
+        label: directory.companies[id].name,
+        value: recipients.filter((recipient) => recipient.companyId === id).map((recipient) => recipient.name).join("، "),
+      })) : undefined,
     } }
   }
   if (form.kind === "custom") return prepareTemplate(form.template, user.id, values, today, directory, user.companyId)

@@ -21,7 +21,7 @@ export function LetterDocument({ letter, code, attachments = [], showTitle, chil
     { label: "تاریخ نامه", value: formatJalali(letter.createdAt) },
     { label: "مهلت", value: formatJalali(letter.deadline) },
   ]
-  if (letter.kind === "correspondence") details.splice(1, 0, { label: "گیرنده", value: letter.summary })
+  if (letter.kind === "correspondence") details.splice(1, 0, { label: (letter.steps[0]?.assigneeIds.length ?? 0) > 1 ? "گیرندگان" : "گیرنده", value: letter.summary })
   if (letter.quantity) details.push({ label: "مقدار", value: toFa(letter.quantity) })
   if (letter.amount != null) details.push({ label: "مبلغ", value: formatToman(letter.amount) })
   if (showTitle) details.push({ label: "اولویت", value: priorityLabel[letter.priority] })

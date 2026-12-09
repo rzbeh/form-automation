@@ -9,7 +9,7 @@ import { FormIcon, FormsView, RequestSteps } from "@/components/forms-view"
 import { RequestReview } from "@/components/request-review"
 import { recordHref } from "@/lib/record-href"
 import { formatJalali, formatToman, parseAmount, TODAY, toFa } from "@/lib/dates"
-import { availableForms, correspondenceForm, inputErrors, prepareRequest, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
+import { availableForms, correspondenceForm, inputErrors, prepareRequest, readCorrespondenceSelection, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
 import { Button } from "@/components/ui/button"
 import { ChoiceSelect, MultiChoice, SearchChoice, type Choice } from "@/components/ui/form-choice"
 import { Input } from "@/components/ui/input"
@@ -102,13 +102,33 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
     )
   }
 
-  const directoryOptions: Record<string, { value: string; label: string }[]> = {}
-  if (form.kind === "correspondence") {
-    const colleagues = directory.users.filter(person => person.id !== currentUser.id)
-    directoryOptions.company = directory.companyOrder.filter(id => colleagues.some(person => person.companyId === id))
-      .map(id => ({ value: id, label: directory.companies[id].name }))
-    directoryOptions.recipient = colleagues.filter(person => person.companyId === values.company)
-      .map(person => ({ value: person.id, label: person.title + " · " + person.name }))
+  const correspondence = form.kind === "correspondence"
+  const destinationIds = correspondence ? readCorrespondenceSelection(values.company) ?? [] : []
+  const directoryOptions: Record<string, Choice[]> = {}
+  if (correspondence) {
+    const colleagues = directory.users.filter((person) => person.id !== currentUser.id)
+    directoryOptions.company = directory.companyOrder.filter((id) => colleagues.some((person) => person.companyId === id))
+      .map((id) => ({ value: id, label: directory.companies[id].name }))
+    directoryOptions.recipient = colleagues.filter((person) => destinationIds.includes(person.companyId))
+      .map((person) => ({ value: person.id, label: person.name + " · " + directory.companies[person.companyId].name }))
+  }
+
+  function updateField(variable: string, value: string) {
+    if (correspondence && variable === "company") {
+      const destinations = readCorrespondenceSelection(value) ?? []
+      setValues((current) => {
+        const recipients = (readCorrespondenceSelection(current.recipient) ?? []).filter((id) => {
+          const person = directory.userById(id)
+          return person && destinations.includes(person.companyId)
+        })
+        return { ...current, company: value, recipient: encodeSelection(recipients) }
+      })
+      setErrors((current) => ({ ...current, company: "", recipient: "" }))
+    } else {
+      setValues((current) => ({ ...current, [variable]: value }))
+      setErrors((current) => ({ ...current, [variable]: "" }))
+    }
+    setProblem("")
   }
 
   return (
@@ -132,14 +152,9 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
               value={values[field.variable] ?? ""}
               error={errors[field.variable]}
               choices={directoryOptions[field.variable]}
-              disabled={form.kind === "correspondence" && field.variable === "recipient" && !values.company}
-              onChange={(value) => {
-                setValues(current => form.kind === "correspondence" && field.variable === "company"
-                  ? { ...current, company: value, recipient: "" }
-                  : { ...current, [field.variable]: value })
-                setErrors((current) => ({ ...current, [field.variable]: "" }))
-                setProblem("")
-              }}
+              allowSelectAll={Boolean(directoryOptions[field.variable])}
+              disabled={correspondence && field.variable === "recipient" && !destinationIds.length}
+              onChange={(value) => updateField(field.variable, value)}
             />
           ))}
         </div>
@@ -157,12 +172,17 @@ type FieldProps = {
   field: RequestField
   value: string
   choices?: Choice[]
+  allowSelectAll?: boolean
   disabled?: boolean
   error?: string
   onChange: (value: string) => void
 }
 
-export function EmployeeField({ field, value, error, choices, disabled, onChange }: FieldProps) {
+function encodeSelection(selected: string[]) {
+  return selected.length ? JSON.stringify(selected) : ""
+}
+
+export function EmployeeField({ field, value, error, choices, allowSelectAll, disabled, onChange }: FieldProps) {
   const id = useId()
   const amount = field.type === "amount" ? parseAmount(value) : null
   const hint = amount ? formatToman(amount) : ""
@@ -177,14 +197,30 @@ export function EmployeeField({ field, value, error, choices, disabled, onChange
   const choicesForField = field.type === "date" ? Array.from({ length: 30 }, (_, index) => ({
     value: String(index + 1), label: formatJalali({ ...TODAY, d: index + 1 }),
   })) : choices ?? field.options?.filter(Boolean).map((option) => ({ value: option, label: option })) ?? []
+  const selectedIds = field.type === "multiselect" ? (allowSelectAll ? readCorrespondenceSelection(value) : parseMultipleChoices(value)) ?? [] : []
+  const allSelected = choicesForField.length > 0 && choicesForField.every((item) => selectedIds.includes(item.value))
   const wide = field.type === "textarea" || field.type === "multiselect"
   const ChoiceControl = choices || choicesForField.length > 6 ? SearchChoice : ChoiceSelect
   return (
     <div data-request-field={field.variable} className={`request-field ${wide ? "wide-field" : ""}`}>
-      <Label htmlFor={id}>{field.label}{!field.required && <small>اختیاری</small>}</Label>
+      <div className="request-field-heading">
+        <Label htmlFor={id}>{field.label}{!field.required && <small>اختیاری</small>}</Label>
+        {allowSelectAll && !disabled && <div className="flex flex-wrap gap-1">
+          {!allSelected && choicesForField.length > 1 && <Button
+            type="button" variant="ghost" size="sm" onClick={() => onChange(encodeSelection(choicesForField.map((item) => item.value)))}
+            aria-label={`انتخاب همهٔ ${field.label}`}>
+            انتخاب همه
+          </Button>}
+          {selectedIds.length > 0 && <Button type="button" variant="ghost" size="sm"
+            onClick={() => onChange("")} aria-label={`پاک کردن همهٔ ${field.label}`}>
+            پاک کردن همه
+          </Button>}
+        </div>}
+      </div>
       {field.type === "multiselect" ? (
-        <MultiChoice {...props} items={choicesForField} value={parseMultipleChoices(value) ?? []}
-          disabled={disabled} onChange={(selected) => onChange(selected.length ? JSON.stringify(selected) : "")} />
+        <MultiChoice {...props} items={choicesForField} value={selectedIds} disabled={disabled}
+          placeholder={disabled ? "ابتدا شرکت مقصد را انتخاب کنید" : undefined}
+          onChange={(selected) => onChange(encodeSelection(selected))} />
       ) : field.type === "date" || field.type === "select" ? (
         <ChoiceControl {...props} items={choicesForField} disabled={disabled}
           placeholder={field.type === "date" ? "انتخاب تاریخ" : choices || choicesForField.length > 6 ? "جستجو و انتخاب" : "انتخاب کنید"}

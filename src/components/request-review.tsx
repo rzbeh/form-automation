@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { LetterDocument } from "@/components/letter-document"
 import { RequestSteps } from "@/components/forms-view"
 import { RoutePreview } from "@/components/route-preview"
-import { formatToman } from "@/lib/dates"
+import { formatToman, toFa } from "@/lib/dates"
 import { useStore } from "@/lib/store"
 import type { Attachment, PreparedLetter } from "@/lib/types"
 
@@ -25,6 +25,8 @@ export function RequestReview({ letter, originalCode, original, attachments, onE
   const [sending, setSending] = useState(false)
   const [error, setError] = useState("")
   const first = letter.steps.find((step) => step.mode !== "cc")
+  const recipientCount = first?.assigneeIds.length ?? 0
+  const bulkLetter = letter.kind === "correspondence" && recipientCount > 1
   const amountChanged = original?.amount != null && letter.amount != null && original.amount !== letter.amount
   useEffect(() => { title.current?.focus() }, [])
 
@@ -54,7 +56,7 @@ export function RequestReview({ letter, originalCode, original, attachments, onE
       <section className="surface review-delivery">
         <div className="review-recipient">
           <UsersRound size={19} aria-hidden="true" />
-          <div><small>گیرنده پس از ارسال</small><strong>{first?.assigneeIds.map(actorName).join(" و ")}</strong></div>
+          <div><small>{recipientCount > 1 ? "گیرندگان پس از ارسال" : "گیرنده پس از ارسال"}</small><strong>{bulkLetter ? `${toFa(recipientCount)} گیرنده هم‌زمان` : first?.assigneeIds.map(actorName).join(" و ")}</strong></div>
         </div>
         <details open={amountChanged || undefined}>
           <summary>مشاهده مسیر کامل درخواست</summary>

@@ -308,3 +308,33 @@ test("searchable multiple-choice answers preserve all selected values and reject
     assert.equal(prepareTemplate(template, author.id, { ...values, [field.variable]: invalid }, TODAY).ok, false)
   }
 })
+
+test("one letter reaches all selected recipients across companies and waits for every reply", () => {
+  const author = userById("feed-office")!
+  const values = {
+    company: '["farm","slaughter"]', recipient: '["reza","kamran","javad"]',
+    subject: "هماهنگی ارسال", body: "زمان دریافت بار را اعلام کنید.", needed: "18",
+  }
+  assert.deepEqual(inputErrors(correspondenceForm, values), {})
+  const ready = prepareRequest(correspondenceForm, author, values)
+  assert.ok(ready.ok)
+  assert.deepEqual(ready.letter.additionalFields, [
+    { label: "مجتمع گوشتی", value: "رضا مرادی، کامران شریفی" },
+    { label: "کشتارگاه", value: "جواد صالحی" },
+  ])
+  let sent = registerLetter([], ready.letter)
+  const code = sent.code
+  const recipients = ["reza", "kamran", "javad"]
+  assert.ok(recipients.every((recipient) => isActionable(sent, recipient)))
+  for (const [index, recipient] of recipients.entries()) {
+    const reply = act(sent, recipient, "approve", "هماهنگی انجام شد.", TODAY)
+    assert.ok(reply.ok)
+    sent = reply.letter
+    assert.equal(sent.code, code)
+    assert.equal(sent.status, index === recipients.length - 1 ? "done" : "in_progress")
+    assert.equal(isActionable(sent, recipient), false)
+  }
+  for (const invalid of ['["reza"]', '["reza","javad","feed-office"]', '["reza","javad","reza"]', '["javad",']) {
+    assert.equal(prepareRequest(correspondenceForm, author, { ...values, recipient: invalid }).ok, false)
+  }
+})
