@@ -1,7 +1,7 @@
 import { companyManager } from "./org"
 import type { CompanyId, FieldType, FormTemplate } from "./types"
 
-type SampleQuestion = { variable: string; label: string; type: FieldType; value: string }
+type SampleQuestion = { variable: string; label: string; type: FieldType; value: string; options?: string[] }
 type Signature = { userId: string; title: string }
 type SampleDecision = { actor: string; action: "approve" | "return" | "reject"; note: string; time: string }
 
@@ -18,8 +18,8 @@ type Scenario = {
   decisions?: SampleDecision[]
 }
 
-function question(variable: string, label: string, type: FieldType, value: string): SampleQuestion {
-  return { variable, label, type, value }
+function question(variable: string, label: string, type: FieldType, value: string, options?: string[]): SampleQuestion {
+  return { variable, label, type, value, options }
 }
 
 // The accounts, requests and decisions below are fictional administrative examples.
@@ -36,7 +36,12 @@ export const operationalScenarios: Scenario[] = [
     id: "chick-placement", code: "OP-1405-002", companyId: "hatchery", title: "هماهنگی تحویل جوجه یک‌روزه",
     summary: "مرکز جوجه‌کشی ساعت تحویل را با ورودی مجتمع و سرپرست سالن هماهنگ می‌کند.",
     requesterId: "hatch-planner", filedDay: 13,
-    questions: [question("سالن", "سالن مقصد", "text", "سالن ۲ مجتمع"), question("تعداد", "تعداد جوجه", "number", "۱۲۰۰۰"), question("نوبت", "بازه تحویل", "text", "نوبت صبح"), question("روز", "تاریخ تحویل", "date", "16")],
+    questions: [
+      question("سالن", "سالن مقصد", "select", "سالن ۲ مجتمع", ["سالن ۱ مجتمع", "سالن ۲ مجتمع", "سالن ۳ مجتمع", "سالن ۴ مجتمع", "سالن ۵ مجتمع"]),
+      question("تعداد", "تعداد جوجه", "number", "۱۲۰۰۰"),
+      question("نوبت", "بازه تحویل", "select", "نوبت صبح", ["نوبت صبح", "نوبت عصر", "نوبت شب"]),
+      question("روز", "تاریخ تحویل", "date", "16"),
+    ],
     signers: [{ userId: "hatch-manager", title: "تأیید برنامه تحویل" }, { userId: "farm-quarantine", title: "هماهنگی ورود محموله" }, { userId: "reza", title: "تأیید دریافت سالن" }],
     decisions: [{ actor: "hatch-manager", action: "approve", note: "ظرفیت تحویل برای نوبت صبح تأیید شد.", time: "10:20" }],
   },
@@ -109,11 +114,23 @@ export function operationalForm(scenario: Scenario): FormTemplate {
   return {
     id: scenario.id, companyId: scenario.companyId, ownerId: companyManager[scenario.companyId],
     title: scenario.title, summary: scenario.summary,
-    fields: scenario.questions.map(({ variable, label, type }) => ({ id: variable, variable, label, type, required: true, options: [] })),
+    fields: scenario.questions.map(({ variable, label, type, options = [] }) => ({ id: variable, variable, label, type, required: true, options: [...options] })),
     body: [
       `درخواست «${scenario.title}» از طرف {{نام}} در {{شرکت}} در تاریخ {{امروز}} ثبت می‌شود.`,
       ...scenario.questions.map(({ label, variable }) => `${label}: {{${variable}}}`),
     ].join("\n"),
     route: scenario.signers.map(({ userId, title }) => ({ id: userId, title, userId, kind: "person", when: "always" })),
   }
+}
+
+export function adoptDeliveryChoices(form: FormTemplate): FormTemplate {
+  if (form.id !== "chick-placement") return form
+  const sample = operationalScenarios.find((scenario) => scenario.id === form.id)
+  const fields = form.fields.map((field) => {
+    const question = sample?.questions.find((question) => question.variable === field.id && question.options)
+    if (!question?.options || field.type !== "text" || field.variable !== field.id || field.label !== question.label ||
+        !field.required || field.options.length) return field
+    return { ...field, type: question.type, options: [...question.options] }
+  })
+  return { ...form, fields }
 }

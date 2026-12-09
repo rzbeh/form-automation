@@ -12,13 +12,14 @@ import {
 import { TODAY } from "@/lib/dates"
 import { appendActivity, existingLetterActivity, eventStamp, formActivity, letterActivity, type Activity } from "@/lib/activity"
 import { canEditForm, initialForms, validateForm } from "@/lib/forms"
-import { operationalForm, operationalScenarios } from "@/lib/operational-scenarios"
+import { adoptDeliveryChoices, operationalForm, operationalScenarios } from "@/lib/operational-scenarios"
 import { adoptSeedPolicy } from "@/lib/form-builder"
 import { changeOrganization, companies, companyOrder, initialOrganization, makeDirectory, type Directory, type Organization, type OrganizationChange, type User } from "@/lib/org"
 import { initialCeoLetters, initialLetters, operationalLetters, refreshSampleEvidence } from "@/lib/seed"
 import type { CartableTab, DecisionAction, FormTemplate, Letter, PreparedLetter, RangeKey } from "@/lib/types"
 import { act as runAct, registerLetter, resubmit as runResubmit } from "@/lib/workflow"
 
+const SEED_REVISION = 2
 const STORAGE_KEY = "nami-toyur-demo-v2"
 const CEO_STORAGE_KEY = "nami-toyur-ceo-demo-v1"
 
@@ -48,7 +49,7 @@ type Persisted = {
 }
 
 function freshPersisted(ceo = false): Persisted {
-  return { version: 2, seedRevision: 1, currentUserId: ceo ? "amirhossein" : "reza", letters: ceo ? initialCeoLetters() : initialLetters(), forms: initialForms() }
+  return { version: 2, seedRevision: SEED_REVISION, currentUserId: ceo ? "amirhossein" : "reza", letters: ceo ? initialCeoLetters() : initialLetters(), forms: initialForms() }
 }
 
 const seed = freshPersisted()
@@ -201,7 +202,10 @@ function readPersisted(storage: Storage, key: string): Persisted | null {
       const added = operationalLetters().filter((letter) => !existingLetters.has(letter.id))
       parsed.letters.push(...added)
       parsed.activity?.push(...existingLetterActivity(added))
-      parsed.seedRevision = 1
+    }
+    if ((parsed.seedRevision ?? 0) < SEED_REVISION) {
+      parsed.forms = parsed.forms.map(adoptDeliveryChoices)
+      parsed.formDrafts = parsed.formDrafts.map(adoptDeliveryChoices)
     }
     return parsed
   } catch {
@@ -225,7 +229,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const payload: Persisted = {
       version: 2,
       organization: state.organization,
-      seedRevision: 1,
+      seedRevision: SEED_REVISION,
       activity: state.activity,
       currentUserId: state.currentUserId,
       letters: state.letters,
