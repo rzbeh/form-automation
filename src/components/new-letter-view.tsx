@@ -9,7 +9,10 @@ import { FormIcon, FormsView, RequestSteps } from "@/components/forms-view"
 import { RequestReview } from "@/components/request-review"
 import { recordHref } from "@/lib/record-href"
 import { formatJalali, formatToman, parseAmount, TODAY, toFa } from "@/lib/dates"
-import { availableForms, correspondenceForm, inputErrors, prepareRequest, readCorrespondenceSelection, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
+import { availableForms, correspondenceForm, inputErrors, readCorrespondenceSelection, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
+import { BuilderMoves } from "@/components/builder-questions"
+import { moveBuilderItem } from "@/lib/form-builder"
+import { prepareDeskRequest } from "@/lib/desk"
 import { Button } from "@/components/ui/button"
 import { ChoiceSelect, MultiChoice, SearchChoice, type Choice } from "@/components/ui/form-choice"
 import { Input } from "@/components/ui/input"
@@ -66,7 +69,7 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
       return
     }
     const requester = revision ? { ...currentUser, companyId: revision.companyId } : currentUser
-    const result = prepareRequest(form, requester, values, revision?.createdAt, directory)
+    const result = prepareDeskRequest(form, requester, values, directory)
     if (!result.ok) {
       setProblem(result.error)
       return
@@ -83,15 +86,15 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
         original={revision}
         attachments={revision?.attachments}
         onEdit={() => setReview(null)}
-        onSend={() => {
+        onSend={async () => {
           if (revision) {
-            const result = resubmit(revision.id, review)
+            const result = await resubmit(revision.id, review)
             if ("error" in result) return result.error
             toast.success(result.message)
             onCancel?.()
             return
           }
-          const result = sendReviewed(review)
+          const result = await sendReviewed(review)
           if ("error" in result) return result.error
           toast.success("درخواست شما ارسال شد.")
           setValues({})
@@ -104,6 +107,7 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
 
   const correspondence = form.kind === "correspondence"
   const destinationIds = correspondence ? readCorrespondenceSelection(values.company) ?? [] : []
+  const recipientIds = correspondence ? readCorrespondenceSelection(values.recipient) ?? [] : []
   const directoryOptions: Record<string, Choice[]> = {}
   if (correspondence) {
     const colleagues = directory.users.filter((person) => person.id !== currentUser.id)
@@ -158,6 +162,14 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
             />
           ))}
         </div>
+        {recipientIds.length > 1 && <section className="registry-order">
+          <h3>ترتیب امضا</h3>
+          <ol>{recipientIds.map((id, index) => <li key={id}>
+            <span>{toFa(index + 1)}. {directory.actorName(id)}</span>
+            <BuilderMoves index={index} length={recipientIds.length} label={directory.actorName(id)}
+              onMove={(offset) => updateField("recipient", encodeSelection(moveBuilderItem(recipientIds, index, offset)))} />
+          </li>)}</ol>
+        </section>}
         {problem && <p className="request-error" role="alert">{problem}</p>}
         <footer className="request-actions">
 

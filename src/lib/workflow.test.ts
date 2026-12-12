@@ -1,3 +1,4 @@
+import { canReadDeskLetter, deskSnapshot, freshDesk } from "./desk"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { day, TODAY } from "./dates"
@@ -238,4 +239,18 @@ test("a returned feed discrepancy reopens with its answers and reaches the facto
   assert.equal(sent.letter.code, original.code)
   assert.ok(isActionable(sent.letter, "feed-warehouse"))
   assert.ok(!isActionable(sent.letter, "parisa"))
+})
+
+test("the authenticated desk grants future signers visibility without granting their turn", () => {
+  const data = freshDesk()
+  assert.equal(data.organization.users.length, 5)
+  const letter = data.letters.find((item) => item.templateSnapshot?.id === "delivery-permit")!
+  const owner = data.organization.users.find((person) => person.id === "amirhossein")!
+  const outsider = data.organization.users.find((person) => person.id === "hatch-manager")!
+  assert.ok(canReadDeskLetter(letter, owner.id))
+  assert.ok(!isActionable(letter, owner.id))
+  assert.ok(!canReadDeskLetter(letter, outsider.id))
+  assert.ok(deskSnapshot(data, owner, 1).letters.some((item) => item.id === letter.id))
+  assert.ok(!deskSnapshot(data, outsider, 1).letters.some((item) => item.id === letter.id))
+  assert.ok(isActionable(letter, "bahram"))
 })

@@ -2,6 +2,7 @@
 
 import { Camera, ContactRound, Trash2 } from "lucide-react"
 import { useRef, useState, type ChangeEvent } from "react"
+import { SignaturePad } from "@/components/signature-pad"
 import { Avatar } from "@/components/person"
 import { Button } from "@/components/ui/button"
 
@@ -41,12 +42,12 @@ export function ProfileView() {
           </dl>
         </section>
       </div>
+      <SignaturePad key={currentUser.id} />
     </>
   )
 }
 
 function ProfilePhotoEditor({ userId }: { userId: string }) {
-  const { recordPhotoChange } = useStore()
   const photo = useProfilePhoto(userId)
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
@@ -56,7 +57,6 @@ function ProfilePhotoEditor({ userId }: { userId: string }) {
   function save(value: string | null) {
     try {
       saveProfilePhoto(userId, value)
-      recordPhotoChange(value === null)
       setError("")
       setStatus(value ? "عکس پروفایل ذخیره شد." : "عکس پروفایل حذف شد.")
     } catch {

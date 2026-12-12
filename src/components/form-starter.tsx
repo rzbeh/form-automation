@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, BriefcaseBusiness, ChevronLeft, ClipboardList, CopyPlus, ShoppingBasket, Wrench } from "lucide-react"
+import { ArrowRight, BriefcaseBusiness, ChevronLeft, ClipboardList, CopyPlus, Mail, ShoppingBasket, Wrench } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { recordHref } from "@/lib/record-href"
@@ -9,7 +9,7 @@ import { canBuildForms, canEditForm, canFileForm } from "@/lib/forms"
 import { useStore } from "@/lib/store"
 import type { FormTemplate } from "@/lib/types"
 
-const icons = { repair: Wrench, purchase: ShoppingBasket, leave: BriefcaseBusiness, general: ClipboardList }
+const icons = { repair: Wrench, purchase: ShoppingBasket, leave: BriefcaseBusiness, general: ClipboardList, letter: Mail }
 
 export function FormStarter() {
   const store = useStore()
@@ -20,8 +20,8 @@ export function FormStarter() {
     <h1>ساخت فرم در دسترس مدیران است</h1><Link href="/forms" className="quiet-link">بازگشت به فرم‌های من</Link>
   </div>
   const existing = store.forms.filter((form) => canEditForm(user, form, store.directory) || canFileForm(form, user))
-  function open(draft: FormTemplate) {
-    store.saveDraft(draft)
+  async function open(draft: FormTemplate) {
+    if (await store.saveDraft(draft)) return
     router.push(recordHref("forms", draft.id))
   }
   return (

@@ -75,7 +75,7 @@ function DirectoryPanel({ kind }: { kind: keyof typeof singular }) {
       <section className="surface order-2 grid min-w-0 gap-3 p-4 lg:order-none">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">{tabs.find((tab) => tab.id === kind)?.label} <small className="text-muted-foreground">{toFa(list.length)}</small></h2>
-          <Button onClick={() => setEditor({ id: "" })}><Plus size={16} />{singular[kind]} جدید</Button>
+          {kind !== "user" && <Button onClick={() => setEditor({ id: "" })}><Plus size={16} />{singular[kind]} جدید</Button>}
         </div>
         <div className="relative">
           <Search size={16} aria-hidden className="absolute start-3 top-3 text-muted-foreground" />
@@ -89,7 +89,7 @@ function DirectoryPanel({ kind }: { kind: keyof typeof singular }) {
                 <h3 className="break-words text-sm font-medium">{item.name}</h3>
                 <p className="break-words text-xs leading-5 text-muted-foreground">{item.subtitle}</p>
               </div>
-              <Button variant="outline" size="sm" aria-label={`ویرایش ${item.name}`} onClick={() => setEditor({ id: item.id })}>ویرایش</Button>
+              {kind !== "user" && <Button variant="outline" size="sm" aria-label={`ویرایش ${item.name}`} onClick={() => setEditor({ id: item.id })}>ویرایش</Button>}
             </li>
           ))}
         </ul>
@@ -114,7 +114,7 @@ function OrganizationEditor({ kind, id, onClose }: { kind: keyof typeof singular
   useEffect(() => { nameInput.current?.focus() }, [])
   const [permissions, setPermissions] = useState<Permission[]>(role?.permissions ?? [])
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const field = (key: string) => String(fields.get(key) ?? "").trim()
@@ -131,7 +131,7 @@ function OrganizationEditor({ kind, id, onClose }: { kind: keyof typeof singular
       const next: User = { bg: "#fff0ce", fg: "#73521c", ...user, id: recordId, name, title: field("title"), companyId, roleId }
       change = { kind, user: next }
     }
-    const issue = saveOrganization(change)
+    const issue = await saveOrganization(change)
     if (issue) { setError(issue); return }
     toast.success("تغییرات ذخیره شد.")
     onClose()
@@ -219,11 +219,11 @@ function WorkflowEditor() {
   const { workflow } = directory
   const fieldId = useId()
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const amount = (key: string) => Number(fromFaDigits(String(data.get(key) ?? "")).trim())
-    const issue = saveOrganization({ kind: "workflow", settings: {
+    const issue = await saveOrganization({ kind: "workflow", settings: {
       companyCeiling: amount("companyCeiling"),
       groupCeiling: amount("groupCeiling"),
       hiddenForms: standardForms.filter((form) => !data.has(form.kind)).map((form) => form.kind),

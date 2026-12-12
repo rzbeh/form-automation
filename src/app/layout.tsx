@@ -10,6 +10,7 @@ import "./workspace.css"
 import "./requests.css"
 import "./form-studio.css"
 import "./form-controls.css"
+import "./registry.css"
 
 export const metadata: Metadata = {
   title: "نامی طیور · کارتابل",

@@ -17,6 +17,7 @@ export const starters: { kind: Starter; label: string; description: string }[] =
   { kind: "repair", label: "تعمیر تجهیزات", description: "محل خرابی، شرح مشکل و هزینه تعمیر" },
   { kind: "purchase", label: "درخواست خرید", description: "نام کالا، تعداد و مبلغ برآوردی" },
   { kind: "leave", label: "مرخصی", description: "نوع مرخصی و تاریخ شروع و پایان" },
+  { kind: "letter", label: "نامهٔ اداری", description: "موضوع، متن رسمی و ترتیب امضا" },
   { kind: "general", label: "درخواست عمومی", description: "شرح درخواست با تأیید مدیر واحد" },
 ]
 
@@ -38,6 +39,12 @@ export function blankForm(manager: User): FormTemplate {
 
 export function startFromPreset(kind: Starter, manager: User): FormTemplate {
   const base = { id: draftId(), starter: kind, ownerId: manager.id, companyId: manager.companyId, route: [] }
+  if (kind === "letter") {
+    return { ...base, policy: "internal", title: "نامهٔ اداری", summary: "قالب مکاتبهٔ تکرارشونده",
+      fields: [field("موضوع", "موضوع نامه", "text"), field("متن", "متن نامه", "textarea")],
+      body: "موضوع: {{موضوع}}\nبا سلام و احترام،\n{{متن}}\nبا سپاس\n{{نام}} · {{سمت}}",
+    }
+  }
   if (kind === "general") {
     return { ...base, policy: "internal", title: "درخواست عمومی", summary: "پیگیری درخواست‌های واحد",
       fields: [field("شرح", "شرح درخواست", "textarea")], body: "درخواست {{نام}} از {{شرکت}} در تاریخ {{امروز}}\n{{شرح}}",

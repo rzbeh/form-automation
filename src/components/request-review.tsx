@@ -15,7 +15,7 @@ type Props = {
   attachments?: Attachment[]
   original?: PreparedLetter
   onEdit: () => void
-  onSend: () => string | undefined
+  onSend: () => Promise<string | undefined>
 }
 
 export function RequestReview({ letter, originalCode, original, attachments, onEdit, onSend }: Props) {
@@ -26,20 +26,21 @@ export function RequestReview({ letter, originalCode, original, attachments, onE
   const [error, setError] = useState("")
   const first = letter.steps.find((step) => step.mode !== "cc")
   const recipientCount = first?.assigneeIds.length ?? 0
-  const bulkLetter = letter.kind === "correspondence" && recipientCount > 1
+  const bulkLetter = letter.kind === "correspondence" && letter.steps.length > 1
   const amountChanged = original?.amount != null && letter.amount != null && original.amount !== letter.amount
   useEffect(() => { title.current?.focus() }, [])
 
-  function confirm() {
+  async function confirm() {
     if (sent.current) return
     sent.current = true
-    const problem = onSend()
+    setSending(true)
+    const problem = await onSend()
     if (problem) {
       sent.current = false
       setError(problem)
+      setSending(false)
       return
     }
-    setSending(true)
   }
 
   return (
@@ -56,7 +57,7 @@ export function RequestReview({ letter, originalCode, original, attachments, onE
       <section className="surface review-delivery">
         <div className="review-recipient">
           <UsersRound size={19} aria-hidden="true" />
-          <div><small>{recipientCount > 1 ? "گیرندگان پس از ارسال" : "گیرنده پس از ارسال"}</small><strong>{bulkLetter ? `${toFa(recipientCount)} گیرنده هم‌زمان` : first?.assigneeIds.map(actorName).join(" و ")}</strong></div>
+          <div><small>{recipientCount > 1 ? "گیرندگان پس از ارسال" : "گیرنده پس از ارسال"}</small><strong>{bulkLetter ? `${toFa(letter.steps.length)} امضاکننده به ترتیب` : first?.assigneeIds.map(actorName).join(" و ")}</strong></div>
         </div>
         <details open={amountChanged || undefined}>
           <summary>مشاهده مسیر کامل درخواست</summary>

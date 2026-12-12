@@ -249,7 +249,7 @@ export function act(
     return { ok: false, error: "این نامه رد یا برگشت ندارد." }
   }
 
-  if ((action === "reject" || action === "return" || (action === "approve" && (letter.kind === "incoming" || letter.kind === "correspondence"))) && trimmed.length < 3) {
+  if ((action === "reject" || action === "return" || (action === "approve" && (letter.kind === "incoming" || (letter.kind === "correspondence" && !step.id.startsWith("sign-"))))) && trimmed.length < 3) {
     return { ok: false, error: "دلیل را کوتاه ننویسید." }
   }
 

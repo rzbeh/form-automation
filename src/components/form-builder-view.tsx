@@ -32,8 +32,8 @@ export function FormBuilderView() {
   const active = selected ?? (drafts.length ? "draft" : "published")
   const visible = (active === "draft" ? drafts : published).filter((form) => normalizeQuery(form.title).includes(normalizeQuery(search)))
 
-  function openDraft(form: FormTemplate) {
-    store.saveDraft(form)
+  async function openDraft(form: FormTemplate) {
+    if (await store.saveDraft(form)) return
     router.push(recordHref("forms", form.id))
   }
 

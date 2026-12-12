@@ -83,7 +83,9 @@ export function stepsForForm(form: FormTemplate, requesterId: string, amount: nu
   }
   if (steps.length === 0) {
     const manager = directory.companyManager[companyId]
-    const who = !manager || manager === requesterId ? "mina" : manager
+    const fallback = ["mina", directory.companyManager.holding, directory.companyManager.farm].find((id) => id && id !== requesterId && directory.userById(id))
+    const who = manager && manager !== requesterId ? manager : fallback
+    if (!who) return []
     steps.push(makeStep("file", "ثبت در دبیرخانه", "sequential", [who]))
   }
   return steps
@@ -103,7 +105,7 @@ function resolveRule(
     const manager = directory.companyManager[companyId]
     if (manager && manager !== requesterId) ids = [manager]
   } else if (rule.kind === "holding-pair") {
-    ids = ["homayoun", "shahram"].filter((id) => id !== requesterId)
+    ids = ["homayoun", "shahram"].filter((id) => id !== requesterId && directory.userById(id))
     mode = ids.length > 1 ? "parallel" : "sequential"
   } else if (rule.kind === "ceo") {
     if (requesterId !== directory.companyManager.holding) ids = [directory.companyManager.holding]

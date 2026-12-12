@@ -103,6 +103,8 @@ export function matchesQuery(letter: Letter, query: string, directory = defaultD
 
 export function tabLetters(letters: Letter[], userId: string, tab: CartableTab): Letter[] {
   return letters.filter((letter) => {
+    if (tab === "all") return isInvolved(letter, userId)
+    if (tab === "waiting") return waitingAhead([letter], userId).length > 0
     if (tab === "action") return isActionable(letter, userId)
     if (tab === "cc") return isCopy(letter, userId) && !isActionable(letter, userId)
     if (tab === "sent") return letter.requesterId === userId && letter.status !== "done" && letter.status !== "rejected"

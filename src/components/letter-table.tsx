@@ -4,11 +4,11 @@ import { BriefcaseBusiness, CalendarDays, ChevronLeft, FileText, MailOpen, Megap
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import type { ReactNode } from "react"
-import { PriorityChip, ProgressMeter, StatusChip } from "@/components/chips"
+import { StatusChip } from "@/components/chips"
 import { recordHref } from "@/lib/record-href"
-import { formatJalali } from "@/lib/dates"
+import { formatJalali, toFa } from "@/lib/dates"
 import { useStore } from "@/lib/store"
-import { isOverdue, progressOf } from "@/lib/selectors"
+import { activeStep, isActionable } from "@/lib/selectors"
 import type { Letter, LetterKind } from "@/lib/types"
 
 const symbols: Record<LetterKind, { icon: LucideIcon; tone: string }> = {
@@ -32,25 +32,25 @@ function Subject({ letter }: { letter: Letter }) {
 
 export function LetterTable({ letters, empty }: { letters: Letter[]; empty: ReactNode }) {
   const router = useRouter()
+  const { currentUser, directory } = useStore()
   if (!letters.length) return <>{empty}</>
   return <div className="letter-list">
     <table className="letter-table">
-      <thead><tr><th>موضوع نامه</th><th>وضعیت</th><th>پیشرفت</th><th>اولویت</th><th>مهلت</th><th><span className="sr-only">مشاهده نامه</span></th></tr></thead>
+      <thead><tr><th>شماره نامه</th><th>موضوع نامه</th><th>وضعیت</th><th>نوبت فعلی</th><th>تاریخ</th><th><span className="sr-only">مشاهده نامه</span></th></tr></thead>
       <tbody>{letters.map((letter) => (
         <tr key={letter.id} onClick={(event) => { if (!(event.target as Element).closest("a")) router.push(recordHref("letters", letter.id)) }}>
+          <td><bdi className="registry-number">{toFa(letter.code)}</bdi></td>
           <td><Link href={recordHref("letters", letter.id)}><Subject letter={letter} /></Link></td>
           <td><StatusChip status={letter.status} /></td>
-          <td><ProgressMeter value={progressOf(letter)} /></td>
-          <td><PriorityChip priority={letter.priority} /></td>
-          <td><span className={isOverdue(letter) ? "due-date overdue" : "due-date"}><CalendarDays size={13} />{formatJalali(letter.deadline, false)}</span>{isOverdue(letter) && <small className="overdue">عقب‌افتاده</small>}</td>
+          <td>{isActionable(letter, currentUser.id) ? <strong className="text-primary">شما</strong> : activeStep(letter)?.assigneeIds.map(directory.actorName).join("، ") ?? "—"}</td>
+          <td><span className="due-date"><CalendarDays size={13} />{formatJalali(letter.createdAt, false)}</span></td>
           <td><ChevronLeft size={15} /></td>
         </tr>
       ))}</tbody>
     </table>
     <ul className="mobile-letters">{letters.map((letter) => (
       <li key={letter.id}><Link href={recordHref("letters", letter.id)}>
-        <Subject letter={letter} /><span className="mobile-letter-meta"><StatusChip status={letter.status} /><PriorityChip priority={letter.priority} />
-          <span className={isOverdue(letter) ? "due-date overdue" : "due-date"}>{isOverdue(letter) ? "عقب‌افتاده · " : ""}{formatJalali(letter.deadline, false)}</span></span>
+        <Subject letter={letter} /><span className="mobile-letter-meta"><StatusChip status={letter.status} /><bdi className="registry-number">{toFa(letter.code)}</bdi><span className="due-date">{formatJalali(letter.createdAt, false)}</span></span>
       </Link></li>
     ))}</ul>
   </div>

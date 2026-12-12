@@ -20,10 +20,15 @@ export type DecisionAction =
   | "note"
   | "resubmit"
 
+export type SignaturePoint = [x: number, y: number]
+export type SignatureStrokes = SignaturePoint[][]
+export type Signature = { name: string; title: string; mark: string; serial: string; strokes?: SignatureStrokes }
+
 export type Decision = {
   userId: string
   action: DecisionAction
   note: string
+  signature?: Signature
   at: Jalali
   time?: string
 }
@@ -45,6 +50,7 @@ export type ThreadItem = {
   tone: "note" | "system"
   time?: string
   action?: DecisionAction
+  signature?: Signature
 }
 
 export type Attachment = { name: string; meta: string; document?: "feed-estimate" }
@@ -110,7 +116,7 @@ export type FormTemplate = {
   body: string
   route: RouteRule[]
   policy?: "expense" | "internal"
-  starter?: "repair" | "purchase" | "leave" | "general"
+  starter?: "repair" | "purchase" | "leave" | "general" | "letter"
   ownerId: string
 }
 
@@ -146,4 +152,4 @@ export type Draft =
 
 export type RangeKey = "today" | "week" | "month"
 
-export type CartableTab = "action" | "cc" | "sent" | "archive"
+export type CartableTab = "action" | "cc" | "sent" | "archive" | "all" | "waiting"

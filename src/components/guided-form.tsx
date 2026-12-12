@@ -74,11 +74,11 @@ export function GuidedForm({ form }: { form: FormTemplate }) {
     }
   }
 
-  function publish() {
+  async function publish() {
     if (sending) return
-    const issue = store.publishForm(form)
-    if (issue) { setProblem(issue); return }
     setSending(true)
+    const issue = await store.publishForm(form)
+    if (issue) { setProblem(issue); setSending(false); return }
     toast.success(`«${form.title}» منتشر شد.`)
     router.push("/forms/builder")
   }
@@ -209,9 +209,9 @@ function BuilderSettings({ form, published, drafted, onChange, onClose }: {
         </DialogDescription>
       </DialogHeader>
       {confirm ? <div className="studio-dialog-actions">
-        <Button type="button" variant="destructive" onClick={() => {
-          if (confirm === "draft") store.discardDraft(form.id)
-          else store.removeForm(form.id)
+        <Button type="button" variant="destructive" onClick={async () => {
+          const issue = await (confirm === "draft" ? store.discardDraft(form.id) : store.removeForm(form.id))
+          if (issue) { toast.error(issue); return }
           onClose()
           router.push("/forms/builder")
         }}>تأیید حذف</Button>

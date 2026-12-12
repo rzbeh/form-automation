@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Check, History, Route } from "lucide-react"
+import { ArrowRight, Check, History, Printer, Route } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -38,9 +38,10 @@ function LetterDetails({ id }: { id: string }) {
   const [error, setError] = useState("")
   const [reviewBody, setReviewBody] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
 
   if (!store.hydrated) return <p role="status">در حال باز کردن نامه…</p>
-  if (!letter || (letter.kind === "correspondence" && !isInvolved(letter, store.currentUser.id) && !canSeeActivity(store.currentUser, letter.companyId, store.directory))) {
+  if (!letter || !isInvolved(letter, store.currentUser.id)) {
     return (
       <div className="surface px-6 py-16 text-center">
         <h1 className="text-lg font-semibold">نامه در دسترس نیست</h1>
@@ -71,8 +72,11 @@ function LetterDetails({ id }: { id: string }) {
     toast.success(result.message)
   }
 
-  function run(action: Exclude<DecisionAction, "resubmit">) {
-    finish(store.act(letter!.id, action, note))
+  async function run(action: Exclude<DecisionAction, "resubmit">) {
+    if (!letter || busy) return
+    setBusy(true)
+    finish(await store.act(letter.id, action, note))
+    setBusy(false)
   }
 
   if (returnedToMe && editing && revision) {
@@ -85,8 +89,8 @@ function LetterDetails({ id }: { id: string }) {
         originalCode={letter.code}
         attachments={letter.attachments}
         onEdit={() => setReviewBody(null)}
-        onSend={() => {
-          const result = store.resubmit(letter.id, reviewBody)
+        onSend={async () => {
+          const result = await store.resubmit(letter.id, reviewBody)
           if ("error" in result) return result.error
           setReviewBody(null)
           setBodyDraft(null)
@@ -97,8 +101,8 @@ function LetterDetails({ id }: { id: string }) {
   }
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="letter-print-view grid gap-4">
+      <div className="letter-screen-only flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link href="/cartable" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <ArrowRight className="size-3.5" />
@@ -117,12 +121,14 @@ function LetterDetails({ id }: { id: string }) {
           <KindChip kind={letter.kind} label={letter.formTitle} />
           <StatusChip status={letter.status} />
           <PriorityChip priority={letter.priority} />
+          <Button type="button" variant="outline" onClick={() => window.print()}><Printer />چاپ نامه</Button>
           {acting && <a href="#letter-action" className="quiet-link action-jump">رفتن به اقدام</a>}
         </div>
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <LetterDocument letter={letter} code={letter.code} attachments={letter.attachments}>
+        <LetterDocument letter={letter} code={letter.code} attachments={letter.attachments} showTitle sealed>
+          <div className="letter-screen-only">
           <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t pt-5">
             <h2 className="flex items-center gap-2 text-base font-bold"><History size={17} />سابقه نامه</h2>
             {canSeeActivity(user, letter.companyId, store.directory) && <Link className="quiet-link" href={{ pathname: "/activity", query: { subject: "letter", id: letter.id } }}>پیگیری در گزارش فعالیت‌ها</Link>}
@@ -145,13 +151,15 @@ function LetterDetails({ id }: { id: string }) {
                     {item.time && <bdi className="text-muted-foreground">{toFa(item.time)}</bdi>}
                   </p>
                   <p className="mt-1 text-sm leading-7 text-foreground/90">{toFa(item.text)}</p>
+                  {item.signature && <small>شمارهٔ امضا <bdi>{item.signature.serial}</bdi></small>}
                 </div>
               </li>
             ))}
           </ol>
+          </div>
         </LetterDocument>
 
-        <aside className="grid gap-4 lg:sticky lg:top-4">
+        <aside className="letter-screen-only grid gap-4 lg:sticky lg:top-4">
           {returnedToMe ? (
             <section id="letter-action" className="surface action-panel">
               <h2 className="text-sm font-semibold">اصلاح و ارسال دوباره</h2>
@@ -183,6 +191,8 @@ function LetterDetails({ id }: { id: string }) {
             </section>
           ) : null}
 
+          {!acting && step?.status === "active" && letter.steps.some((item) => item.status === "waiting" && item.assigneeIds.includes(user.id)) &&
+            <div className="surface p-4 text-sm">این نامه برای شما قابل مشاهده است. نوبت امضا با {step.assigneeIds.map(actorName).join(" و ")} است.</div>}
           {acting && step && !returnedToMe ? (
             <section id="letter-action" className="surface action-panel">
               <h2 className="text-sm font-semibold">
@@ -202,14 +212,14 @@ function LetterDetails({ id }: { id: string }) {
                     id="note"
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
-                    placeholder={letter.kind === "correspondence" ? "پاسخ نامه" : letter.kind === "incoming" ? "آمادگی بازدید و موجودی دارو را بنویسید" : "اگر رد یا برگشت می‌دهید، دلیل لازم است"}
+                    placeholder={letter.kind === "correspondence" ? "نظر یا پاسخ شما (اختیاری)" : letter.kind === "incoming" ? "آمادگی بازدید و موجودی دارو را بنویسید" : "اگر رد یا برگشت می‌دهید، دلیل لازم است"}
                     className="mt-2 min-h-28 rounded-xl bg-muted"
                   />
                   {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
                   <div className="mt-3 grid gap-2">
-                    <Button className="h-10 rounded-xl" onClick={() => run("approve")}>
+                    <Button className="h-10 rounded-xl" disabled={busy} onClick={() => run("approve")}>
                       <Check size={15}/>
-                      {letter.kind === "correspondence" ? "ثبت پاسخ" : letter.kind === "incoming" ? "ثبت اقدام" : "تأیید"}
+                      امضا با حساب {user.name}
                     </Button>
                     {letter.kind !== "incoming" ? (
                       <div className="grid grid-cols-2 gap-2">
