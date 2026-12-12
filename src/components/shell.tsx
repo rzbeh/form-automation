@@ -1,13 +1,17 @@
 "use client"
 
-import { ChevronLeft, ClipboardList, Files, FolderCog, Folders, LogOut, Menu, PanelRightClose, PanelRightOpen, SquareUserRound, X } from "lucide-react"
+import { Building2, ChevronLeft, ClipboardList, Files, FolderCog, Folders, History, LayoutGrid, LogOut, Menu, PanelRightClose, PanelRightOpen, PenLine, Signature, X } from "lucide-react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, type ReactNode } from "react"
 import { BrandMark } from "@/components/brand-mark"
 import { DeskLogin } from "@/components/desk-login"
 import { Avatar } from "@/components/person"
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
+import { canSeeActivity } from "@/lib/activity"
+import { FolderTabs, useOpenDesk } from "@/components/desk-folders"
+import { portfolioHref, portfoliosFor } from "@/lib/portfolios"
+import { toFa } from "@/lib/dates"
 import { canBuildForms } from "@/lib/forms"
 import { useStore } from "@/lib/store"
 
@@ -39,7 +43,7 @@ function DesktopSidebar() {
     try { localStorage.setItem("nami-sidebar", collapsed ? "expanded" : "collapsed") } catch { /* In-memory preference only. */ }
   }
   return <aside className="registry-sidebar" data-collapsed={collapsed}>
-    <SidebarContent toggle={
+    <SidebarContent collapsed={collapsed} toggle={
       <button type="button" className="sidebar-toggle" aria-label={label} title={label} aria-expanded={!collapsed} onClick={toggle}>
         {collapsed ? <PanelRightOpen size={19}/> : <PanelRightClose size={19}/>}
       </button>
@@ -60,43 +64,67 @@ function MobileSidebar() {
   </Sheet>
 }
 
-function SidebarContent({ toggle, close }: { toggle: ReactNode; close?: () => void }) {
-  const store = useStore()
+function SidebarContent({ toggle, close, collapsed }: { toggle: ReactNode; close?: () => void; collapsed?: boolean }) {
+  const { currentUser: user, letters, directory, signOut } = useStore()
   const path = usePathname()
   const router = useRouter()
-  const user = store.currentUser
+  const openDesk = useOpenDesk()
+  const folders = portfoliosFor(letters, user, directory)
+  const current = folders.find(({ company }) => portfolioHref(company.id) === path)
+  const deskId = useSearchParams().get("desk")
+  const origin = path.startsWith("/letters/") && folders.find(({ company }) => company.id === deskId)
+  const selected = current || origin || folders[0]
   const links = [
     { path: "/", label: "کارتابل‌ها", icon: Folders, active: isDesk(path) },
-    { path: "/forms", label: "فرم‌های درخواست", icon: ClipboardList, active: path === "/forms" },
-    ...(canBuildForms(user.id, store.directory) ? [{ path: "/forms/builder", label: "قالب نامه و فرم", icon: Files, active: path.startsWith("/forms/") }] : []),
-    ...(store.directory.hasPermission(user, "admin") ? [{ path: "/admin", label: "مدیریت", icon: FolderCog, active: path.startsWith("/admin") }] : []),
+    { path: "/forms", label: "فرم‌ها", icon: ClipboardList, active: path === "/forms" },
+    ...(canBuildForms(user.id, directory) ? [{ path: "/forms/builder", label: "فرم‌ساز", icon: Files, active: path.startsWith("/forms/") }] : []),
+    ...(canSeeActivity(user, user.companyId, directory) ? [{ path: "/activity", label: "گزارش‌ها", icon: History, active: path === "/activity" }] : []),
+    ...(directory.hasPermission(user, "admin") ? [{ path: "/admin", label: "مدیریت", icon: FolderCog, active: path.startsWith("/admin") }] : []),
   ]
   return <>
-    <div className="sidebar-branding">
-      <Link href="/" onClick={close} aria-label="کارتابل نامی طیور">
-        <BrandMark compact />
-        <span className="sidebar-text"><strong>نامی طیور</strong><small>اتوماسیون اداری</small></span>
-      </Link>
-      {toggle}
-    </div>
-    <nav className="registry-nav" aria-label="منوی کارتابل">
+    <nav className="registry-nav" aria-label="بخش‌های سامانه">
+      <Link href="/" className="rail-brand" onClick={close} aria-label="کارتابل نامی طیور"><BrandMark compact /></Link>
+      {collapsed && toggle}
       {links.map(({ path, label, icon: Icon, active }) =>
-        <Link key={path} href={path} aria-label={label} title={label} onClick={close} aria-current={active ? "page" : undefined}>
-          <Icon size={20}/><span className="sidebar-text">{label}</span>
+        <Link key={path} href={path} onClick={close} aria-label={path === "/forms" ? "فرم‌های درخواست" : label} aria-current={active ? "page" : undefined}>
+          <Icon size={21}/><span>{label}</span>
         </Link>)}
+      <Link className="rail-profile" href="/profile" title="پروفایل و امضای من" onClick={close} aria-current={path === "/profile" ? "page" : undefined}>
+        <Signature size={21}/><span>پروفایل</span>
+      </Link>
+      <button type="button" onClick={async () => { await signOut(); router.replace("/") }}><LogOut size={18}/><span>خروج</span></button>
     </nav>
-    <div className="registry-account">
-      <Link href="/profile" title="پروفایل و امضای من" aria-label="پروفایل و امضای من" onClick={close} aria-current={path === "/profile" ? "page" : undefined}>
-        <SquareUserRound size={20}/><span className="sidebar-text">پروفایل و امضای من</span>
-      </Link>
-      <button type="button" title="خروج" aria-label="خروج" onClick={async () => { await store.signOut(); router.replace("/") }}>
-        <LogOut size={19}/><span className="sidebar-text">خروج</span>
-      </button>
-      <Link href="/profile" onClick={close} className="sidebar-user" aria-label={`پروفایل ${user.name}`} title={user.name}>
+    {!collapsed && <div className="desk-panel">
+      <div className="sidebar-branding">
+        <Link href="/" onClick={close}><strong>نامی طیور</strong><small>اتوماسیون اداری</small></Link>
+        {toggle}
+      </div>
+      <div className="desk-panel-scroll">
+        <Link className="compose-link" href={{ pathname: "/letters/new", query: { kind: "correspondence", desk: selected.company.id } }} onClick={close}>
+          <PenLine size={18}/>نامهٔ جدید
+        </Link>
+        <Link className="desk-home" href="/" onClick={close} aria-current={path === "/" || path === "/cartable" ? "page" : undefined}>
+          <LayoutGrid size={17}/>همهٔ کارتابل‌ها
+        </Link>
+        {current && <section>
+          <h2>پوشه‌های {current.company.name}</h2>
+          <FolderTabs letters={current.letters} close={close} />
+        </section>}
+        <section>
+          <h2>کارتابل شرکت‌ها</h2>
+          {folders.map(({ company, letters, own }) =>
+            <Link key={company.id} href={portfolioHref(company.id)} data-company={company.id} className="desk-shortcut"
+              aria-current={current?.company.id === company.id ? "page" : undefined}
+              onClick={() => { openDesk(); close?.() }}>
+              {own ? <Building2 size={17}/> : <i aria-hidden="true"/>}{company.name}<span>{toFa(letters.length)}</span>
+            </Link>)}
+        </section>
+      </div>
+      <Link href="/profile" onClick={close} className="sidebar-user" aria-label={`پروفایل ${user.name}`}>
         <Avatar userId={user.id} />
-        <span className="sidebar-text"><strong>{user.name}</strong><small>{user.title}</small></span>
-        <ChevronLeft size={16} className="sidebar-text" />
+        <span><strong>{user.name}</strong><small>{user.title}</small></span>
+        <ChevronLeft size={16}/>
       </Link>
-    </div>
+    </div>}
   </>
 }

@@ -156,7 +156,6 @@ small.overdue { display: block; font-size: 10px; }
 .route-preview strong, .route-preview small { display: block; }
 .route-preview strong { font-size: 13px; font-weight: 650; }
 .route-preview small { font-size: 11px; color: var(--desk-muted); margin-top: 2px; }
-@media (min-width: 1024px) { .action-jump { display: none; } }
 .decision-brief {
   margin-bottom: 18px;
   display: flex;
@@ -219,19 +218,6 @@ small.overdue { display: block; font-size: 10px; }
 .compose-entry { display: flex; align-items: center; gap: 12px; padding: 14px 18px; margin-bottom: 20px; background: var(--accent); color: var(--primary); border-radius: var(--desk-radius); font-size: 15px; font-weight: 650; }
 .compose-entry > :last-child { margin-inline-start: auto; }
 .compose-entry:hover { background: color-mix(in srgb, var(--brand-teal) 18%, white); }
-
-/* An open envelope, drawn in CSS so it stays sharp at every card size. */
-.mail-art {
-  position: absolute; inset-inline-end: 6%; top: 52%; width: 25%; max-width: 145px; aspect-ratio: 1.25;
-  transform: translateY(-42%) rotate(-12deg) skewY(4deg);
-  pointer-events: none;
-}
-.mail-art i { position: absolute; display: block; }
-.mail-back { inset: -18% 0 0; background: #8fc5be; clip-path: polygon(0 39%,50% 0,100% 39%,100% 100%,0 100%); }
-.mail-sheet { inset: -6% 10% 12%; border-radius: 4px; background: white; transform: rotate(5deg); box-shadow: 0 -4px 0 #d0e5df; }
-.mail-sheet::before { content: ""; position: absolute; inset: 14% 12% auto; height: 24%; background: repeating-linear-gradient(to bottom,#8fb4ab 0 3px,transparent 3px 8px); }
-.mail-front { inset: 27% 0 0; border-radius: 0 0 7px 7px; background: conic-gradient(from 48deg at 50% 53%,#d3e7e1 0 89deg,#edf5ef 90deg 178deg,#dcebe5 179deg 260deg,#b8d7ce 261deg); clip-path: polygon(0 0,50% 48%,100% 0,100% 100%,0 100%); }
-.mail-art .mail-stamp { display: grid; place-items: center; width: 26%; aspect-ratio: 1; right: 3%; bottom: -7%; border-radius: 50%; color: white; background: var(--brand-red); box-shadow: 1px 2px 0 #84031a; }
 
 .summary-card { display: flex; flex-direction: column; justify-content: center; }
 .summary-card h2 { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; }

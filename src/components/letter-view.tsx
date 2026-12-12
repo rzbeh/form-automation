@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, Check, History, Printer, Route } from "lucide-react"
+import { ArrowDown, ArrowRight, Check, History, Printer, Route } from "lucide-react"
 import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
@@ -110,7 +110,10 @@ function LetterDetails({ id }: { id: string }) {
           <ArrowRight size={17} />{desk ? "کارتابل " + desk.name : "کارتابل‌ها"}
         </Link>
         <div className="flex flex-wrap gap-3">
-          {acting && <a href="#letter-action" className="quiet-link action-jump">رفتن به اقدام</a>}
+          {(returnedToMe || (acting && step)) && <a href="#letter-action" className="action-jump">
+            <ArrowDown size={16}/>
+            {returnedToMe ? "اصلاح نامه" : step?.mode === "acknowledge" ? "اعلام رؤیت" : "بررسی و امضا"}
+          </a>}
           <button type="button" onClick={() => window.print()}><Printer size={17}/>چاپ نامه</button>
         </div>
       </header>
