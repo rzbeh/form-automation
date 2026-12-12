@@ -1,5 +1,4 @@
 import { Paperclip } from "lucide-react"
-import type { ReactNode } from "react"
 import { SignatureInk } from "@/components/signature-pad"
 import { BrandMark } from "@/components/brand-mark"
 import { formatJalali, formatToman, toFa } from "@/lib/dates"
@@ -13,37 +12,34 @@ type Props = {
   attachments?: Attachment[]
   showTitle?: boolean
   sealed?: boolean
-  children?: ReactNode
 }
 
-export function LetterDocument({ letter, code, attachments = [], showTitle, sealed, children }: Props) {
+export function LetterDocument({ letter, code, attachments = [], showTitle, sealed }: Props) {
   const { actorName, companies, userById } = useStore().directory
-  const details = [
-    { label: "ثبت‌کننده", value: actorName(letter.requesterId) },
-    ...(!sealed ? [{ label: "تاریخ نامه", value: formatJalali(letter.createdAt) }] : []),
-    { label: "مهلت", value: formatJalali(letter.deadline) },
-  ]
-  if (letter.kind === "correspondence") details.splice(1, 0, { label: (letter.steps[0]?.assigneeIds.length ?? 0) > 1 ? "گیرندگان" : "گیرنده", value: letter.summary })
-  if (letter.quantity) details.push({ label: "مقدار", value: toFa(letter.quantity) })
-  if (letter.amount != null) details.push({ label: "مبلغ", value: formatToman(letter.amount) })
-  if (showTitle) details.push({ label: "اولویت", value: priorityLabel[letter.priority] })
+  const recipients = [...new Set(letter.steps.filter((step) => step.mode !== "cc").flatMap((step) => step.assigneeIds))]
+  const sender = userById(letter.requesterId)
+  const Title = sealed ? "h1" : "h2"
   return (
-    <article className={`surface letter-paper ${sealed ? "official-letter" : ""}`}>
+    <article className={`letter-paper ${sealed ? "official-letter" : "draft-letter"}`}>
       <header className="paper-head">
         <div><BrandMark compact /><strong>{companies[letter.companyId].full}</strong></div>
-        {code ? <dl className="official-meta"><div><dt>شماره</dt><dd><bdi>{toFa(code)}</bdi></dd></div><div><dt>تاریخ</dt><dd>{formatJalali(letter.createdAt)}</dd></div></dl> : <span className="draft-mark">پیش‌نویس</span>}
+        <span>به نام خدا</span>
+        <dl className="official-meta">
+          <div><dt>شماره</dt><dd>{code ? <bdi>{toFa(code)}</bdi> : "پیش‌نویس"}</dd></div>
+          <div><dt>تاریخ</dt><dd>{formatJalali(letter.createdAt)}</dd></div>
+          <div><dt>پیوست</dt><dd>{attachments.length ? toFa(attachments.length) + " مورد" : "ندارد"}</dd></div>
+        </dl>
       </header>
-      {showTitle && <h2 className="document-title">{letter.title}</h2>}
-      <dl className="mb-5 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
-        {details.map(({ label, value }) => (
-          <div key={label} className="rounded-lg bg-muted px-3 py-2.5">
-            <dt className="text-[11px] text-muted-foreground">{label}</dt>
-            <dd className="mt-1 font-medium">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="paper-address">
+        <p><b>از</b>{letter.counterpart ?? actorName(letter.requesterId)}{!letter.counterpart && sender && `، ${sender.title}`}</p>
+        {recipients.length > 0 && <p><b>به</b>{recipients.map((id) => {
+          const person = userById(id)
+          return person ? `${person.name} (${companies[person.companyId].name})` : actorName(id)
+        }).join("، ")}</p>}
+        {showTitle && <Title className="document-title"><b aria-hidden="true">موضوع</b>{letter.title}</Title>}
+      </div>
       <p className="letter-body">{toFa(letter.body)}</p>
-      {Boolean(letter.additionalFields?.length) && (
+      {letter.kind !== "correspondence" && Boolean(letter.additionalFields?.length) && (
         <dl className="additional-fields">
           {letter.additionalFields?.map((item, index) => (
             <div key={index}><dt>{item.label}</dt><dd>{toFa(item.value)}</dd></div>
@@ -69,12 +65,12 @@ export function LetterDocument({ letter, code, attachments = [], showTitle, seal
       <ol>
         {letter.steps.filter((step) => step.mode !== "cc").flatMap((step) => step.assigneeIds.map((id) => {
           const person = userById(id)
-          const decision = step.decisions.find((entry) => entry.userId === id)
+          const decision = step.decisions.find((entry) => entry.userId === id && entry.action !== "note")
           const signature = decision?.signature
           const status = decision?.action === "reject" ? "رد شد" : decision?.action === "return" ? "برگشت برای اصلاح" :
-            decision?.action === "acknowledge" ? "رؤیت شد" : letter.status === "rejected" ? "گردش بسته شد" : "در انتظار امضا"
+            decision?.action === "acknowledge" ? "رؤیت شد" : letter.status === "rejected" ? "گردش بسته شد" : letter.status === "returned" ? "متوقف" : "در انتظار امضا"
           return <li key={step.id + id} data-signed={Boolean(signature)}>
-            <span>{step.title}</span>
+            <span className="sr-only">{step.title}</span>
             <strong>{signature?.name ?? actorName(id)}</strong>
             <small>{signature?.title ?? person?.title}</small>
             {signature && decision ? <>{signature.strokes?.length ? <SignatureInk strokes={signature.strokes} /> : <span className="official-mark">{signature.mark}</span>}<small>
@@ -84,7 +80,13 @@ export function LetterDocument({ letter, code, attachments = [], showTitle, seal
         }))}
       </ol>
     </section>}
-    {children}
+    <footer className="paper-footer">
+      <span>مهلت پاسخ {formatJalali(letter.deadline)}</span>
+      {letter.quantity && <span>مقدار {toFa(letter.quantity)}</span>}
+      {letter.amount != null && <span>مبلغ {formatToman(letter.amount)}</span>}
+      {showTitle && <span>اولویت {priorityLabel[letter.priority]}</span>}
+      <strong>{companies[letter.companyId].full}</strong>
+    </footer>
     </article>
   )
 }

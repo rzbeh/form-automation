@@ -5,7 +5,8 @@ import { day, TODAY } from "./dates"
 import { hasReachedDesk, isActionable, waitingAhead } from "./selectors"
 import { initialCeoLetters, initialLetters, operationalLetters, refreshSampleEvidence } from "./seed"
 import { prepareRequest, revisionForm } from "./employee-forms"
-import { companies, companyManager, companyOrder, userById, users } from "./org"
+import { portfoliosFor } from "./portfolios"
+import { companies, companyManager, companyOrder, userById, users, makeDirectory } from "./org"
 import { canEditForm, canFileForm, initialForms, validateForm } from "./forms"
 import { act, buildSteps, createLetter, resubmit } from "./workflow"
 
@@ -253,4 +254,19 @@ test("the authenticated desk grants future signers visibility without granting t
   assert.ok(deskSnapshot(data, owner, 1).letters.some((item) => item.id === letter.id))
   assert.ok(!deskSnapshot(data, outsider, 1).letters.some((item) => item.id === letter.id))
   assert.ok(isActionable(letter, "bahram"))
+})
+
+test("company portfolios reference only personal exchanges and keep the home file even when empty", () => {
+  const { letters, organization } = freshDesk()
+  const directory = makeDirectory(organization)
+  const [farm, feed, hatch, plant, holding] = directory.users
+  const [delivery, receipt, report] = letters
+  const desks = portfoliosFor(letters, holding, directory)
+  assert.deepEqual(desks.map(({ company }) => company.id), [holding.companyId, farm.companyId, plant.companyId])
+  assert.deepEqual(desks.map(({ letters }) => letters), [[delivery, report], [delivery], [report]])
+  assert.deepEqual(portfoliosFor(letters, hatch, directory)[0].letters, [receipt])
+  assert.deepEqual(portfoliosFor([], hatch, directory), [{ company: directory.companies[hatch.companyId], letters: [], own: true }])
+  const sent = portfoliosFor([delivery], farm, directory)
+  assert.deepEqual(sent.map(({ company }) => company.id), [farm.companyId, feed.companyId, plant.companyId, holding.companyId])
+  assert.ok(sent.every((desk) => desk.letters.length === 1 && desk.letters[0] === delivery))
 })

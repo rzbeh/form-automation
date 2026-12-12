@@ -5,7 +5,8 @@ import Link from "next/link"
 import { useState } from "react"
 import { toast } from "sonner"
 import { KindChip, PriorityChip, StatusChip } from "@/components/chips"
-import { LetterIdentity } from "@/components/letter-identity"
+import { useSearchParams } from "next/navigation"
+import { portfolioHref, portfoliosFor } from "@/lib/portfolios"
 import { LetterDocument } from "@/components/letter-document"
 import { RequestReview } from "@/components/request-review"
 import { RequestEditor } from "@/components/new-letter-view"
@@ -31,6 +32,7 @@ export function LetterView({ id }: { id: string }) {
 
 function LetterDetails({ id }: { id: string }) {
   const store = useStore()
+  const deskId = useSearchParams().get("desk")
   const { actorName } = store.directory
   const letter = store.letters.find((item) => item.id === id)
   const [note, setNote] = useState("")
@@ -54,6 +56,7 @@ function LetterDetails({ id }: { id: string }) {
   }
 
   const user = store.currentUser
+  const desk = portfoliosFor([letter], user, store.directory).find(({ company }) => company.id === deskId)?.company
   const acting = isActionable(letter, user.id)
   const step = activeStep(letter)
   const returnedToMe = letter.status === "returned" && letter.requesterId === user.id
@@ -102,34 +105,21 @@ function LetterDetails({ id }: { id: string }) {
 
   return (
     <div className="letter-print-view grid gap-4">
-      <div className="letter-screen-only flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link href="/cartable" className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <ArrowRight className="size-3.5" />
-            کارتابل
-          </Link>
-          <h1 className="mt-2 text-2xl font-bold leading-normal">{letter.title}</h1>
-          <p className="mt-1">
-            <LetterIdentity letter={letter} />
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            <bdi>{toFa(letter.code)}</bdi>
-            {letter.counterpart ? ` · از ${letter.counterpart}` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <KindChip kind={letter.kind} label={letter.formTitle} />
-          <StatusChip status={letter.status} />
-          <PriorityChip priority={letter.priority} />
-          <Button type="button" variant="outline" onClick={() => window.print()}><Printer />چاپ نامه</Button>
+      <header className="document-tools letter-screen-only">
+        <Link href={desk ? portfolioHref(desk.id) : "/"} className="desk-back">
+          <ArrowRight size={17} />{desk ? "کارتابل " + desk.name : "کارتابل‌ها"}
+        </Link>
+        <div className="flex flex-wrap gap-3">
           {acting && <a href="#letter-action" className="quiet-link action-jump">رفتن به اقدام</a>}
+          <button type="button" onClick={() => window.print()}><Printer size={17}/>چاپ نامه</button>
         </div>
-      </div>
+      </header>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <LetterDocument letter={letter} code={letter.code} attachments={letter.attachments} showTitle sealed>
-          <div className="letter-screen-only">
-          <div className="mt-7 flex flex-wrap items-center justify-between gap-2 border-t pt-5">
+      <div className="document-layout">
+        <div className="document-stack">
+          <LetterDocument letter={letter} code={letter.code} attachments={letter.attachments} showTitle sealed />
+          <section className="letter-screen-only surface p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-bold"><History size={17} />سابقه نامه</h2>
             {canSeeActivity(user, letter.companyId, store.directory) && <Link className="quiet-link" href={{ pathname: "/activity", query: { subject: "letter", id: letter.id } }}>پیگیری در گزارش فعالیت‌ها</Link>}
           </div>
@@ -146,7 +136,7 @@ function LetterDetails({ id }: { id: string }) {
                 <div>
                   <p className="text-xs">
                     <span className="font-medium">{actorName(item.userId)}</span>
-                    {item.action && <span className="ms-2">{letter.kind === "correspondence" && item.action === "approve" ? "پاسخ ثبت شد" : decisionLabel[item.action]}</span>}
+                    {item.action && <span className="ms-2">{letter.kind === "correspondence" && item.action === "approve" ? "امضا شد" : decisionLabel[item.action]}</span>}
                     <span className="mx-1.5 text-muted-foreground">{formatJalali(item.at, false)}</span>
                     {item.time && <bdi className="text-muted-foreground">{toFa(item.time)}</bdi>}
                   </p>
@@ -156,10 +146,15 @@ function LetterDetails({ id }: { id: string }) {
               </li>
             ))}
           </ol>
-          </div>
-        </LetterDocument>
+          </section>
+        </div>
 
-        <aside className="letter-screen-only grid gap-4 lg:sticky lg:top-4">
+        <aside className="letter-screen-only grid gap-4">
+          <div className="flex flex-wrap gap-2">
+            <KindChip kind={letter.kind} />
+            <StatusChip status={letter.status} />
+            <PriorityChip priority={letter.priority} />
+          </div>
           {returnedToMe ? (
             <section id="letter-action" className="surface action-panel">
               <h2 className="text-sm font-semibold">اصلاح و ارسال دوباره</h2>
@@ -297,7 +292,7 @@ function StepRow({ step, last, letter }: { step: Step; last: boolean; letter: Le
         <ul className="signer-list">
           {step.assigneeIds.map((id) => {
             const decision = step.decisions.find((item) => item.userId === id && item.action !== "note")
-            const status = decision ? (letter.kind === "correspondence" && decision.action === "approve" ? "پاسخ ثبت شد" : decisionLabel[decision.action]) : step.mode === "cc" ? "گیرنده رونوشت" :
+            const status = decision ? (letter.kind === "correspondence" && decision.action === "approve" ? "امضا شد" : decisionLabel[decision.action]) : step.mode === "cc" ? "گیرنده رونوشت" :
               step.status === "active" ? (step.mode === "acknowledge" ? "منتظر رؤیت" : "منتظر تأیید") :
               (letter.status === "rejected" || letter.status === "returned") ? "متوقف" : "در انتظار نوبت"
             return <li key={id}>

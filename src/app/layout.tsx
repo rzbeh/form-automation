@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import { DirectionProvider } from "@base-ui/react/direction-provider"
 import type { Metadata } from "next"
 import "@fontsource-variable/vazirmatn"
@@ -11,6 +12,7 @@ import "./requests.css"
 import "./form-studio.css"
 import "./form-controls.css"
 import "./registry.css"
+import "./portfolio.css"
 
 export const metadata: Metadata = {
   title: "نامی طیور · کارتابل",
@@ -24,7 +26,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <ThemeProvider forcedTheme="light" enableSystem={false}>
           <DirectionProvider direction="rtl">
             <StoreProvider>
-              <Shell>{children}</Shell>
+              <Suspense fallback={<main className="desk-login" role="status">در حال باز کردن کارتابل…</main>}>
+                <Shell>{children}</Shell>
+              </Suspense>
               <Toaster position="top-center" />
             </StoreProvider>
           </DirectionProvider>

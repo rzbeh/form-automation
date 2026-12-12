@@ -10,5 +10,5 @@ export function generateStaticParams() {
 export default async function Page({ params }: PageProps<"/letters/[id]">) {
   const { id } = await params
   if (id === "view") return <Suspense fallback={null}><LocalRecord collection="letters" /></Suspense>
-  return <LetterView id={id} />
+  return <Suspense fallback={null}><LetterView id={id} /></Suspense>
 }

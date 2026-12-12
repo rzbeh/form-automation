@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 import { FormIcon, FormsView, RequestSteps } from "@/components/forms-view"
 import { RequestReview } from "@/components/request-review"
+import { portfolioHref, portfoliosFor } from "@/lib/portfolios"
 import { recordHref } from "@/lib/record-href"
 import { formatJalali, formatToman, parseAmount, TODAY, toFa } from "@/lib/dates"
 import { availableForms, correspondenceForm, inputErrors, readCorrespondenceSelection, type EmployeeForm, type RequestField } from "@/lib/employee-forms"
@@ -24,7 +25,8 @@ import type { Letter, PreparedLetter } from "@/lib/types"
 
 export function NewLetterView() {
   const params = useSearchParams()
-  const { directory, currentUser, forms } = useStore()
+  const { directory, currentUser, forms, letters } = useStore()
+  const desk = portfoliosFor(letters, currentUser, directory).find(({ company }) => company.id === params.get("desk"))
   const templateId = params.get("form")
   const kind = params.get("kind")
   if (!templateId && !kind) return <FormsView choosing />
@@ -40,10 +42,13 @@ export function NewLetterView() {
       </div>
     )
   }
-  return <RequestEditor key={JSON.stringify([currentUser.id, kind, templateId])} form={form} />
+  const destination = form.kind === "correspondence" && desk && !desk.own ? desk.company.id : undefined
+  return <RequestEditor key={JSON.stringify([currentUser.id, kind, templateId, desk?.company.id])}
+    form={form} desk={desk?.company.id} initialValues={destination ? { company: encodeSelection([destination]) } : {}} />
 }
 
-export function RequestEditor({ form, revision, initialValues = {}, onCancel }: {
+export function RequestEditor({ form, revision, initialValues = {}, onCancel, desk }: {
+  desk?: string
   form: EmployeeForm
   revision?: Letter
   initialValues?: Record<string, string>
@@ -99,7 +104,7 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
           toast.success("درخواست شما ارسال شد.")
           setValues({})
           setReview(null)
-          router.replace(recordHref("letters", result.id))
+          router.replace(recordHref("letters", result.id) + (desk ? "?desk=" + encodeURIComponent(desk) : ""))
         }}
       />
     )
@@ -139,7 +144,7 @@ export function RequestEditor({ form, revision, initialValues = {}, onCancel }: 
     <div className="request-workspace">
       <header className="request-heading">
         {revision ? <button className="quiet-link" type="button" onClick={onCancel}><ArrowRight size={14} />بازگشت به نامه</button> :
-          <Link href="/letters/new"><ArrowRight size={14} />بازگشت</Link>}
+          <Link href={desk ? portfolioHref(desk) : "/letters/new"}><ArrowRight size={14} />{desk ? "بازگشت به کارتابل" : "بازگشت"}</Link>}
         <h1 ref={heading} tabIndex={-1}>{revision ? `اصلاح ${form.title}` : form.title}</h1>
       </header>
       {!revision && <RequestSteps current={2} />}
