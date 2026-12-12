@@ -3,11 +3,11 @@
   place-items: center;
   min-height: 100dvh;
   padding: 21px;
-  background: var(--timber);
+  background: var(--office-canvas);
   overflow: auto;
   max-height: 100dvh;
 }
-.desk-login-card { width: min(100%, 405px); display: grid; gap: 16px; padding: 23px; }
+.desk-login-card { width: min(100%, 405px); display: grid; gap: 20px; padding: 30px; border: 1px solid var(--office-line); border-top: 4px solid var(--primary); color: var(--office-ink); }
 .desk-login-card h1 { font-size: 24px; font-weight: 780; }
 .desk-login-card ul { display: grid; }
 .desk-login-card li button { width: 100%; display: flex; gap: 7px; padding: 7px 4px; text-align: start; }
@@ -19,11 +19,11 @@
   gap: 28px; align-items: start;
 }
 .document-stack { min-width: 0; display: grid; gap: 24px; grid-template-columns: minmax(0,1fr); }
-.document-layout .surface { background-color: #fffdf8; overflow-wrap: anywhere; }
+.document-layout .surface { background-color: white; overflow-wrap: anywhere; }
 .letter-paper {
   --ink-rule: #236560;
   position: relative; min-width: 0; background: #fff; color: #222f33;
-  padding: clamp(26px,4vw,56px); box-shadow: 0 1px 4px #41250026, -3px 8px 16px #482e1517;
+  padding: clamp(26px,4vw,56px); box-shadow: 0 1px 4px #152f461a, 0 5px 15px #152f4609;
   overflow-wrap: anywhere; container-type: inline-size;
 }
 .official-letter { min-height: 825px; display: flex; flex-direction: column; }
@@ -73,20 +73,13 @@
   .official-signatures { padding-block: 32px; }
   .official-signatures ol { grid-template-columns: repeat(auto-fit,minmax(min(100%,125px),1fr)); }
 }
-@media screen and (max-width: 1023px) {
-  .document-layout { grid-template-columns: minmax(0,1fr); gap: 16px; }
-  .document-stack { display: contents; }
-  .document-stack section.letter-screen-only { order: 1; }
-  .official-letter { min-height: 0; }
-  .letter-paper { padding: clamp(16px,4vw,36px); }
-}
 @media print {
   @page { size: A4; margin: 17mm; }
   body:has(.letter-print-view), .registry-shell, .registry-main, .letter-print-view, .document-layout, .document-stack {
     display: block !important; overflow: visible !important; height: auto !important;
     padding: 0 !important; background: white !important;
   }
-  .registry-header, .letter-screen-only, [data-sonner-toaster] { display: none !important; }
+  .letter-screen-only, [data-sonner-toaster] { display: none !important; }
   .official-letter { display: block; padding: 0; min-height: 0; box-shadow: none; container-type: normal; }
   .official-signatures li, .official-letter .paper-head, .paper-footer { break-inside: avoid; }
   .official-signatures h3, .paper-address { break-after: avoid; }
