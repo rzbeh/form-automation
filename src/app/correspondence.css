@@ -1,0 +1,116 @@
+/* Both editors use the same stationery as the filed letter. */
+.compose-layout, .studio-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 30cqw, 350px);
+  align-items: start;
+  gap: 20px;
+}
+.compose-sheet, .builder-preview .letter-paper {
+  padding: clamp(18px, 2.8cqw, 36px);
+  border: 1px solid var(--office-line);
+  border-radius: 4px;
+}
+.compose-sheet .paper-head, .builder-preview .paper-head {
+  padding-bottom: 14px;
+  margin-bottom: 22px;
+}
+.compose-sheet .paper-head img, .builder-preview .paper-head img { width: 66px; }
+.compose-sheet .paper-head strong { font-size: 13px; }
+.compose-author { display: flex; align-items: baseline; gap: 14px; font-size: 14px; }
+.compose-author b { color: var(--ink-rule); }
+.compose-fields { display: grid; min-width: 0; gap: 13px; margin-top: 14px; }
+.compose-fields .request-field-heading { min-height: 23px; margin-bottom: 5px; align-items: center; }
+.compose-fields .request-field label { margin: 0; }
+.compose-fields .request-field-heading button { font-size: 12px; }
+.compose-fields .request-field textarea[data-slot=textarea] {
+  min-height: 190px;
+  line-height: 2.15;
+  font-size: 15px;
+  padding: 12px 15px;
+}
+.compose-delivery, .builder-tools, .builder-preview { display: grid; min-width: 0; gap: 15px; }
+.compose-delivery, .builder-preview { position: sticky; top: 0; }
+.compose-route, .compose-submit, .sample-route { padding: 18px; }
+.compose-route h2, .sample-route h3, .builder-preview > h2 {
+  display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 740;
+}
+.compose-route h2 svg, .sample-route h3 svg, .builder-preview > h2 svg { color: var(--primary); }
+.compose-route .office-count { margin-inline-start: auto; }
+.compose-route > p {
+  margin-top: 14px; display: grid; justify-items: center; gap: 8px; text-align: center;
+  font-size: 13px; padding: 22px 6px; border: 1px dashed #d3dfe7;
+  color: var(--office-secondary); background: #f8fafc; border-radius: 9px;
+}
+.compose-route ol, .sample-route ol { margin-top: 16px; }
+.compose-route li {
+  display: flex; align-items: center; gap: 10px; position: relative;
+  min-height: 60px; border-top: 1px solid var(--office-line);
+}
+.compose-route li strong, .compose-route li small { display: block; overflow-wrap: anywhere; font-size: 13px; }
+.compose-route li small { color: var(--office-secondary); font-size: 12px; }
+.compose-route .studio-moves { margin-inline-start: auto; }
+.compose-route .studio-moves button { width: 32px; height: 36px; }
+.compose-submit { display: grid; gap: 16px; }
+.compose-submit .primary-action { width: 100%; min-height: 44px; }
+.personal-drafts { margin-bottom: 16px; padding: 13px 16px; font-size: 14px; }
+.personal-drafts summary { cursor: pointer; color: var(--primary); font-weight: 690; }
+.personal-drafts .office-count { margin-inline-start: 6px; }
+.personal-drafts li, .personal-drafts a { display: flex; align-items: center; gap: 10px; }
+.personal-drafts li { border-top: 1px solid var(--office-line); padding-top: 7px; margin-top: 7px; }
+.personal-drafts a { flex: 1; min-width: 0; min-height: 38px; overflow-wrap: anywhere; }
+.personal-drafts a svg { flex-shrink: 0; }
+.personal-drafts a:hover { color: var(--primary); }
+.personal-drafts button:hover { color: var(--destructive); }
+
+.form-studio.editor-studio { max-width: 1330px; }
+.studio-workbench { grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr); }
+.builder-tools .studio-panel { padding: clamp(14px, 1.8cqw, 23px); gap: 14px; }
+.builder-tools .studio-field input:not(.choice-search-input) { background: white; }
+.builder-tools .studio-info { grid-template-columns: repeat(auto-fit,minmax(min(100%, 165px),1fr)); gap: 8px 14px; }
+.builder-tools .studio-add { border: 1px dashed #71b8b5; background: #f2fbfa; min-height: 46px; }
+.builder-tools .studio-add:hover { background: var(--accent); border-color: var(--primary); }
+.builder-tools .studio-row { gap: 5px; }
+.builder-tools .studio-moves button { width: 34px; }
+.sample-inputs .request-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%, 175px),1fr)); gap: 6px 12px; }
+.builder-preview {
+  background: #e9eef3;
+  border: 1px solid #dfe6ec;
+  padding: 16px;
+  border-radius: 12px;
+  max-height: calc(100dvh - 145px);
+  overflow: auto;
+  scrollbar-width: thin;
+  scroll-margin-block: 10px 100px;
+}
+.builder-preview > h2 { color: #43576c; font-size: 14px; }
+.builder-preview .letter-paper { padding: clamp(14px, 2cqw, 26px); min-height: 335px; }
+.builder-preview .letter-body { font-size: 14px; text-align: start; line-height: 2.1; }
+.builder-preview .document-title { font-size: 16px; margin-bottom: 13px; }
+.builder-preview .paper-footer { margin-top: 24px; }
+.sample-empty strong { font-size: 15px; display: block; margin-bottom: 16px; }
+.sample-empty p { margin-top: 12px; font-size: 13px; }
+.sample-empty p:not(.studio-error) { display: flex; align-items: baseline; gap: 12px; color: var(--office-secondary); }
+.sample-empty p:not(.studio-error)::after { content: ""; flex: 1; border-bottom: 1px dotted #a2afbe; }
+.builder-tools .sample-jump { display: none; }
+.editor-studio .studio-footer { bottom: 0; }
+.editor-studio .studio-footer button { min-height: 42px; }
+.editor-studio .office-heading > div { min-width: 0; overflow-wrap: anywhere; }
+@container office (max-width: 820px) {
+  .studio-workbench, .compose-layout { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .compose-delivery, .builder-preview { position: static; max-height: none; overflow: visible; }
+  .compose-delivery { grid-template-columns: minmax(0,1fr) minmax(245px, .8fr); align-items: start; }
+  .builder-tools .sample-jump { display: inline-flex; justify-self: start; }
+}
+@container office (max-width: 570px) {
+  .compose-delivery { grid-template-columns: minmax(0,1fr); }
+  .compose-sheet, .compose-route, .compose-submit, .builder-preview { padding: 14px; }
+  .compose-fields .request-field-heading { flex-wrap: wrap; }
+  .compose-sheet .paper-head img { width: 54px; }
+  .compose-route > p { display: flex; justify-content: center; padding: 12px 4px; }
+  .editor-studio .office-actions { gap: 8px; }
+  .editor-studio .office-button { padding-inline: 9px; font-size: 13px; }
+  .builder-tools .studio-moves button { width: 31px; }
+  .builder-tools .studio-row .studio-symbol { flex-basis: 29px; }
+  .builder-tools .studio-row-main { padding-inline: 0; gap: 4px; }
+  .builder-tools .studio-row-main small { font-size: 11px; }
+}

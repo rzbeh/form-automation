@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { TODAY } from "./dates"
-import { fileTemplate, initialForms, prepareTemplate, renderTemplate, rulesForForm, stepsForForm, validateForm } from "./forms"
-import { correspondenceForm, availableForms, inputErrors, prepareRequest, revisionForm } from "./employee-forms"
-import { addSuggestedField, addWrittenQuestion, adoptSeedPolicy, blankForm, copyForm, exampleValues, deleteQuestion, startFromPreset, starters, suggestedFields, updateQuestion } from "./form-builder"
+import { TODAY, daysInclusive, parseDateValue, shiftDate, weekdayIndex } from "./dates"
+import { deskSnapshot, freshDesk, prepareDeskRequest, updateDeskForm } from "./desk"
+import { fileTemplate, initialForms, prepareTemplate, publicationIssue, renderTemplate, rulesForForm, stepsForForm, validateForm } from "./forms"
+import { correspondenceForm, availableForms, changeDestination, inputErrors, prepareRequest, revisionForm } from "./employee-forms"
+import { addSuggestedField, addWrittenQuestion, adoptSeedPolicy, blankForm, copyForm, exampleValues, deleteQuestion, moveQuestion, newPresetDraft, sampleForm, startFromPreset, starters, suggestedFields, updateQuestion, withApprovalRoute } from "./form-builder"
 import { changeOrganization, initialOrganization, makeDirectory, userById } from "./org"
 import { isActionable } from "./selectors"
 import { act, registerLetter, resubmit } from "./workflow"
@@ -337,4 +338,152 @@ test("one letter reaches all selected recipients across companies and waits for 
   for (const invalid of ['["reza"]', '["reza","javad","feed-office"]', '["reza","javad","reza"]', '["javad",']) {
     assert.equal(prepareRequest(correspondenceForm, author, { ...values, recipient: invalid }).ok, false)
   }
+})
+
+test("unfinished correspondence belongs only to its author, including across company desks", () => {
+  const data = freshDesk()
+  const [farm, feed] = data.organization.users
+  data.letterDrafts = [{ id: "draft", ownerId: farm.id, desk: feed.companyId, version: 1, values: { subject: "پیش‌نویس خصوصی" } }]
+  for (const user of data.organization.users) {
+    assert.deepEqual(deskSnapshot(data, user, 1).letterDrafts, user.id === farm.id ? data.letterDrafts : [])
+  }
+})
+
+test("changing destinations keeps only the relevant signers in the chosen order", () => {
+  const directory = makeDirectory(freshDesk().organization)
+  const user = directory.userById("reza")!
+  const values = changeDestination({
+    recipient: '["javad","amirhossein","bahram"]', subject: "پیگیری درخواست",
+    body: "زمان دریافت بار را اعلام کنید.", needed: "۱۴۰۵/۱۰/۲۲",
+  }, '["feed","slaughter"]', directory)
+  const result = prepareDeskRequest(correspondenceForm, user, values, directory, TODAY)
+  assert.ok(result.ok)
+  assert.deepEqual(result.letter.steps.map((step) => step.assigneeIds), [["javad"], ["bahram"]])
+  assert.deepEqual(result.letter.deadline, { y: 1405, m: 10, d: 22 })
+})
+
+test("reordering generated answers preserves the handwritten lines in a template", () => {
+  let form = blankForm(userById("kamran")!)
+  for (const label of ["نام کالا", "تعداد"]) {
+    form = addWrittenQuestion(form, { label, type: "text", required: true, options: [] })
+  }
+  const [intro, first, second] = form.body.split("\n")
+  form.body = [intro, first, "با احترام", second].join("\n")
+  const moved = moveQuestion(form, 1, -1)
+  assert.deepEqual(moved.body.split("\n"), [intro, second, "با احترام", first])
+  assert.deepEqual(moved.fields.map((field) => field.label), ["تعداد", "نام کالا"])
+})
+
+test("the letter starter places the subject once on the letterhead", () => {
+  const form = startFromPreset("letter", userById("kamran")!)
+  const result = prepareTemplate(form, "sara", { موضوع: "پیگیری پرونده", متن: "خواهشمندم نتیجه را اعلام فرمایید." }, TODAY)
+  assert.ok(result.ok)
+  assert.equal(result.letter.title, "پیگیری پرونده")
+  assert.doesNotMatch(result.letter.body, /پیگیری پرونده/)
+  assert.deepEqual(result.letter.additionalFields, [])
+})
+
+test("Persian dates support older requests, leap days, month changes and ordered leave ranges", () => {
+  assert.deepEqual(parseDateValue("۱۴"), TODAY)
+  assert.equal(weekdayIndex(TODAY), 0)
+  assert.equal(parseDateValue("۱۴۰۵/۰۹/۳۱"), null)
+  const first = parseDateValue("1403/12/30")!
+  const last = parseDateValue("1404/01/02")!
+  assert.equal(daysInclusive(first, last), 3)
+  assert.deepEqual(shiftDate(first, 2), last)
+  const form = startFromPreset("leave", userById("kamran")!)
+  const values = { نوع: "استحقاقی", شروع: "۱۴۰۵/۰۹/۳۰", پایان: "۱۴۰۵/۱۰/۰۲" }
+  assert.ok(prepareTemplate(form, "sara", values, TODAY).ok)
+  assert.equal(prepareTemplate(form, "sara", { ...values, پایان: "۱۴۰۵/۰۸/۳۰" }, TODAY).ok, false)
+})
+
+test("a custom route with no eligible signers never falls back to an unrelated manager", () => {
+  const directory = makeDirectory(freshDesk().organization)
+  const user = directory.userById("reza")!
+  const form = startFromPreset("letter", user)
+  form.policy = undefined
+  form.route = [{ id: "sender", kind: "person", userId: user.id, title: "امضا", when: "always" }]
+  assert.deepEqual(stepsForForm(form, user.id, null, directory), [])
+  assert.equal(prepareTemplate(form, user.id, exampleValues(form, 0), TODAY, directory).ok, false)
+})
+
+test("builder drafts can preview questions before choosing signers but cannot be sent without a route", () => {
+  const directory = makeDirectory(freshDesk().organization)
+  const author = directory.userById("amirhossein")!
+  assert.deepEqual(rulesForForm(blankForm(author)), [])
+  for (const { kind } of starters) {
+    const form = newPresetDraft(kind, author)
+    assert.deepEqual(rulesForForm(form), [])
+    const preview = sampleForm(form, directory, TODAY, author.id, {}, 1)
+    assert.ok(preview.result?.ok)
+    assert.deepEqual(preview.result.letter.steps, [])
+    assert.match(validateForm(form, directory)!, /امضاکننده/)
+    assert.equal(prepareTemplate(form, author.id, preview.values, TODAY, directory).ok, false)
+  }
+})
+
+test("editing a legacy expense route makes the chosen order authoritative without altering the original", () => {
+  const directory = makeDirectory(freshDesk().organization)
+  const author = directory.userById("amirhossein")!
+  const original = startFromPreset("purchase", author)
+  const form = withApprovalRoute(original, ["javad", "bahram"].map((userId) => ({
+    id: userId, title: directory.actorName(userId), userId, kind: "person", when: "always",
+  })))
+  assert.equal(original.policy, "expense")
+  assert.equal(form.policy, undefined)
+  assert.deepEqual(form.fields, original.fields)
+  for (const amount of [1, 900_000_000]) {
+    const values = exampleValues(form, amount, TODAY)
+    const preview = sampleForm(form, directory, TODAY, author.id, values, 3)
+    const result = prepareTemplate(form, author.id, values, TODAY, directory)
+    assert.ok(preview.result?.ok && result.ok)
+    assert.deepEqual(result.letter.steps, preview.result.letter.steps)
+    assert.deepEqual(result.letter.steps.map((step) => step.assigneeIds), [["javad"], ["bahram"]])
+  }
+})
+
+test("a conditional template can be published even when the test amount does not reach the signer", () => {
+  const data = freshDesk()
+  const directory = makeDirectory(data.organization)
+  const owner = directory.userById("amirhossein")!
+  const form = withApprovalRoute(newPresetDraft("purchase", owner), [
+    { id: "plant", kind: "person", userId: "javad", title: "تأیید مدیر", when: "above-group" },
+  ])
+  const sample = sampleForm(form, directory, TODAY, owner.id, { مبلغ: "1" }, 3)
+  assert.equal(sample.result?.ok, false)
+  assert.equal(publicationIssue(form, directory), null)
+  assert.equal(updateDeskForm(data, owner, { type: "publish-form", form }, directory), undefined)
+  const published = data.forms.find((item) => item.id === form.id)!
+  assert.deepEqual(published, form)
+  assert.equal(prepareTemplate(published, owner.id, sample.values, TODAY, directory).ok, false)
+  const allowed = { ...sample.values, مبلغ: String(directory.workflow.groupCeiling + 1) }
+  const sent = prepareTemplate(published, owner.id, allowed, TODAY, directory)
+  assert.ok(sent.ok)
+  assert.deepEqual(sent.letter.steps.map((step) => step.assigneeIds), [["javad"]])
+})
+
+test("unusable approval paths cannot replace a published version or destroy a draft", () => {
+  const data = freshDesk()
+  const directory = makeDirectory(data.organization)
+  const published = data.forms[0]
+  const owner = directory.userById(published.ownerId)!
+  const form = withApprovalRoute(published, [
+    { id: "self", kind: "person", userId: owner.id, title: owner.name, when: "always" },
+  ])
+  const issue = publicationIssue(form, directory)
+  assert.equal(issue?.stage, 2)
+  assert.equal(updateDeskForm(data, owner, { type: "save-draft", form }, directory), undefined)
+  assert.equal(updateDeskForm(data, owner, { type: "publish-form", form }, directory), issue?.message)
+  assert.deepEqual(data.forms[0], published)
+  assert.deepEqual(data.formDrafts[0], form)
+})
+
+test("missing audience and missing amount questions lead to the corresponding edit step", () => {
+  const data = freshDesk()
+  const directory = makeDirectory(data.organization)
+  const form = data.forms[0]
+  const empty = makeDirectory({ ...data.organization, users: directory.users.filter((user) => user.companyId !== form.companyId) })
+  assert.equal(publicationIssue(form, empty)?.stage, 1)
+  const conditional = withApprovalRoute(form, [{ ...form.route[0], when: "above-company" }])
+  assert.match(publicationIssue(conditional, directory)?.message ?? "", /مبلغ/)
 })

@@ -1,6 +1,6 @@
 "use client"
 
-import { Building2, ChevronLeft, ClipboardList, Files, FolderCog, Folders, History, LayoutGrid, LogOut, Menu, PanelRightClose, PanelRightOpen, PenLine, Signature, X } from "lucide-react"
+import { Building2, ChevronLeft, ClipboardList, FileText, Files, FolderCog, Folders, History, LayoutGrid, LogOut, Menu, PanelRightClose, PanelRightOpen, PenLine, Signature, X } from "lucide-react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, type ReactNode } from "react"
@@ -71,13 +71,16 @@ function SidebarContent({ toggle, close, collapsed }: { toggle: ReactNode; close
   const openDesk = useOpenDesk()
   const folders = portfoliosFor(letters, user, directory)
   const current = folders.find(({ company }) => portfolioHref(company.id) === path)
-  const deskId = useSearchParams().get("desk")
+  const params = useSearchParams()
+  const deskId = params.get("desk")
   const origin = path.startsWith("/letters/") && folders.find(({ company }) => company.id === deskId)
   const selected = current || origin || folders[0]
+  const building = path.startsWith("/forms/")
+  const filing = path === "/forms" || (path === "/letters/new" && params.get("kind") !== "correspondence")
   const links = [
-    { path: "/", label: "کارتابل‌ها", icon: Folders, active: isDesk(path) },
-    { path: "/forms", label: "فرم‌ها", icon: ClipboardList, active: path === "/forms" },
-    ...(canBuildForms(user.id, directory) ? [{ path: "/forms/builder", label: "فرم‌ساز", icon: Files, active: path.startsWith("/forms/") }] : []),
+    { path: "/", label: "کارتابل‌ها", icon: Folders, active: isDesk(path) && !filing },
+    { path: "/forms", label: "فرم‌ها", icon: ClipboardList, active: filing },
+    ...(canBuildForms(user.id, directory) ? [{ path: "/forms/builder", label: "فرم‌ساز", icon: Files, active: building }] : []),
     ...(canSeeActivity(user, user.companyId, directory) ? [{ path: "/activity", label: "گزارش‌ها", icon: History, active: path === "/activity" }] : []),
     ...(directory.hasPermission(user, "admin") ? [{ path: "/admin", label: "مدیریت", icon: FolderCog, active: path.startsWith("/admin") }] : []),
   ]
@@ -106,6 +109,16 @@ function SidebarContent({ toggle, close, collapsed }: { toggle: ReactNode; close
         <Link className="desk-home" href="/" onClick={close} aria-current={path === "/" || path === "/cartable" ? "page" : undefined}>
           <LayoutGrid size={17}/>همهٔ کارتابل‌ها
         </Link>
+        {(filing || building) && <section>
+          <h2>فرم‌ها</h2>
+          <Link href="/forms" aria-current={filing ? "page" : undefined} onClick={close}><ClipboardList size={17}/>فرم‌های قابل ارسال</Link>
+          {canBuildForms(user.id, directory) && <Link href="/forms/builder" aria-current={building && path !== "/forms/new" ? "page" : undefined} onClick={close}>
+            <Files size={17}/>فرم‌ساز
+          </Link>}
+          {building && canBuildForms(user.id, directory) && <Link href="/forms/new" aria-current={path === "/forms/new" ? "page" : undefined} onClick={close}>
+            <FileText size={17}/>الگوهای آماده
+          </Link>}
+        </section>}
         {current && <section>
           <h2>پوشه‌های {current.company.name}</h2>
           <FolderTabs letters={current.letters} close={close} />

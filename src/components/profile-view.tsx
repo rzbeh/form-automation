@@ -3,6 +3,7 @@
 import { Camera, ContactRound, Trash2 } from "lucide-react"
 import { useRef, useState, type ChangeEvent } from "react"
 import { SignaturePad } from "@/components/signature-pad"
+import { OfficeHeading } from "@/components/office-heading"
 import { Avatar } from "@/components/person"
 import { Button } from "@/components/ui/button"
 
@@ -21,8 +22,13 @@ export function ProfileView() {
   ]
 
   return (
-    <>
-      <header className="page-heading"><h1>پروفایل من</h1></header>
+    <div className="office-workspace">
+      <OfficeHeading title="پروفایل من" subtitle={currentUser.name}
+        actions={<a className="office-button" href="#my-signature">امضای من</a>} />
+      <div className="profile-layout">
+      <section id="my-signature">
+        <SignaturePad key={currentUser.id} />
+      </section>
       <div className="surface overflow-hidden">
         <ProfilePhotoEditor key={currentUser.id} userId={currentUser.id} />
         <section aria-labelledby="employment-heading">
@@ -32,7 +38,7 @@ export function ProfileView() {
               <h2 id="employment-heading">مشخصات سازمانی</h2>
             </div>
           </div>
-          <dl className="grid gap-x-10 gap-y-5 px-5 pb-7 sm:grid-cols-2 xl:grid-cols-4">
+          <dl className="grid gap-x-10 gap-y-5 px-5 pb-7 sm:grid-cols-2">
             {details.map(([label, value]) => (
               <div key={label}>
                 <dt className="mb-1 text-xs text-muted-foreground">{label}</dt>
@@ -42,8 +48,8 @@ export function ProfileView() {
           </dl>
         </section>
       </div>
-      <SignaturePad key={currentUser.id} />
-    </>
+      </div>
+    </div>
   )
 }
 

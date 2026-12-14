@@ -1,8 +1,12 @@
 import { useId } from "react"
-import { Building2, Factory, Landmark, Warehouse, Wheat } from "lucide-react"
+import { Building2, Factory, Landmark, Warehouse, Wheat, Egg, Snowflake, Recycle, Truck, Hotel, Sprout, Ship, Network } from "lucide-react"
 
 const symbols: Record<string, typeof Building2> = {
-  holding: Landmark, farm: Warehouse, feed: Wheat, slaughter: Factory, hatchery: Building2,
+  holding: Landmark, farm: Warehouse, feed: Wheat, slaughter: Factory, hatchery: Egg,
+  sarma: Snowflake, recycling: Recycle, rose: Hotel, breeder: Egg, setareh: Network,
+  peygard: Truck, rahnavard: Ship, doostan: Ship, ahoora: Ship, khazar: Sprout, afra: Sprout,
+  daneh: Wheat, touska: Wheat, silo: Wheat, mina: Warehouse, persian: Warehouse,
+  arad: Warehouse, chagh: Warehouse,
 }
 
 export function CompanyFolder({ company }: { company: string }) {

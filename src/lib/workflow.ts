@@ -1,4 +1,4 @@
-import { daysInclusive, formatToman, tehranTime, toFa, type Jalali } from "./dates"
+import { daysInclusive, formatJalali, formatToman, tehranTime, toFa, type Jalali } from "./dates"
 import { defaultDirectory } from "./org"
 import type {
   CreatableKind,
@@ -338,7 +338,7 @@ export function prepareLetter(draft: Draft, today: Jalali, directory = defaultDi
     const title = `درخواست مرخصی ${draft.leaveType}، ${countLabel}`
     const body = [
       "با سلام",
-      `بدین‌وسیله درخواست مرخصی ${draft.leaveType} به مدت ${count} روز از ${draft.start.d} تا ${draft.end.d} آذر ۱۴۰۵ به استحضار می‌رسد.`,
+      `بدین‌وسیله درخواست مرخصی ${draft.leaveType} به مدت ${toFa(count)} روز از ${formatJalali(draft.start)} تا ${formatJalali(draft.end)} به استحضار می‌رسد.`,
       draft.reason.trim(),
       draft.cover.trim() ? `پوشش شیفت: ${draft.cover.trim()}.` : "",
     ]

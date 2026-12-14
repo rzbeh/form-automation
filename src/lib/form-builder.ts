@@ -1,6 +1,7 @@
-import { initialForms, rulesForForm } from "./forms"
-import type { User } from "./org"
-import type { FieldType, FormField, FormTemplate } from "./types"
+import { dateValue, shiftDate, TODAY } from "./dates"
+import { initialForms, prepareTemplate, previewTemplate, rulesForForm } from "./forms"
+import type { Directory, User } from "./org"
+import type { Jalali, FieldType, FormField, FormTemplate } from "./types"
 
 export type Starter = NonNullable<FormTemplate["starter"]>
 export const builderSteps = ["پرسش‌ها", "امضاها", "انتشار"]
@@ -18,7 +19,7 @@ export const starters: { kind: Starter; label: string; description: string }[] =
   { kind: "purchase", label: "درخواست خرید", description: "نام کالا، تعداد و مبلغ برآوردی" },
   { kind: "leave", label: "مرخصی", description: "نوع مرخصی و تاریخ شروع و پایان" },
   { kind: "letter", label: "نامهٔ اداری", description: "موضوع، متن رسمی و ترتیب امضا" },
-  { kind: "general", label: "درخواست عمومی", description: "شرح درخواست با تأیید مدیر واحد" },
+  { kind: "general", label: "درخواست عمومی", description: "شرح درخواست و ترتیب امضا" },
 ]
 
 function field(variable: string, label: string, type: FormField["type"], options: string[] = []): FormField {
@@ -32,7 +33,7 @@ function draftId() {
 export function blankForm(manager: User): FormTemplate {
   return {
     id: draftId(), ownerId: manager.id, companyId: manager.companyId,
-    title: "", summary: "", fields: [], policy: "internal", route: [],
+    title: "", summary: "", fields: [], route: [],
     body: "درخواست {{نام}} از {{شرکت}} در تاریخ {{امروز}}",
   }
 }
@@ -42,7 +43,7 @@ export function startFromPreset(kind: Starter, manager: User): FormTemplate {
   if (kind === "letter") {
     return { ...base, policy: "internal", title: "نامهٔ اداری", summary: "قالب مکاتبهٔ تکرارشونده",
       fields: [field("موضوع", "موضوع نامه", "text"), field("متن", "متن نامه", "textarea")],
-      body: "موضوع: {{موضوع}}\nبا سلام و احترام،\n{{متن}}\nبا سپاس\n{{نام}} · {{سمت}}",
+      body: "با سلام و احترام،\n{{متن}}\nبا سپاس\n{{نام}} · {{سمت}}",
     }
   }
   if (kind === "general") {
@@ -111,20 +112,20 @@ export function addWrittenQuestion(form: FormTemplate, question: Pick<FormField,
 }
 
 function appendQuestion(form: FormTemplate, suggestion: FormField): FormTemplate {
-  const added = { ...suggestion, id: "quick-" + suggestion.variable }
+  let id = "quick-" + suggestion.variable
+  while (form.fields.some((item) => item.id === id)) id += "-new"
+  const added = { ...suggestion, id }
   return { ...form, fields: [...form.fields, added], body: form.body.trimEnd() + "\n" + added.label + ": {{" + added.variable + "}}" }
 }
 
-export const exampleAmounts = [145_000_000, 250_000_000, 860_000_000]
-
-export function exampleValues(form: FormTemplate, amount: number): Record<string, string> {
+export function exampleValues(form: FormTemplate, amount: number, today = TODAY): Record<string, string> {
   const examples: Record<string, string> = {
     سالن: "۲", شرح: form.starter === "repair" || form.id === "repair" ? "موتور هواکش روشن نمی‌شود." : "بررسی و پیگیری درخواست واحد",
     دستگاه: "هواکش سالن ۲", کالا: "تسمه هواکش", جایگزین: "رضا مرادی", توضیح: "با سرپرست واحد هماهنگ شده است.",
   }
   return Object.fromEntries(form.fields.map((f) => {
     if (f.type === "amount") return [f.variable, String(amount)]
-    if (f.type === "date") return [f.variable, f.id === "پایان" ? "20" : "18"]
+    if (f.type === "date") return [f.variable, dateValue(shiftDate(today, f.id === "پایان" ? 6 : 4))]
     if (f.type === "number") return [f.variable, "۲"]
     if (f.type === "multiselect") return [f.variable, JSON.stringify(f.options.filter(Boolean).slice(0, 2))]
     if (f.type === "select") return [f.variable, f.options.find(Boolean) ?? ""]
@@ -155,4 +156,37 @@ export function moveBuilderItem<T>(items: T[], index: number, offset: -1 | 1): T
   reordered[index] = items[target]
   reordered[target] = items[index]
   return reordered
+}
+
+export function moveQuestion(form: FormTemplate, index: number, offset: -1 | 1): FormTemplate {
+  const fields = moveBuilderItem(form.fields, index, offset)
+  if (fields === form.fields) return form
+  // Only reorder the generated answer lines, preserving custom paragraphs.
+  const lines = form.body.split("\n")
+  const generated = fields.map((field) => field.label + ": {{" + field.variable + "}}")
+    .filter((line) => lines.includes(line) && lines.indexOf(line) === lines.lastIndexOf(line))
+  const slots = new Set(generated)
+  let position = 0
+  const body = lines.map((line) => slots.has(line) ? generated[position++] : line).join("\n")
+  return { ...form, fields, body }
+}
+
+// An edited hierarchy is authoritative, even on a template with a legacy policy.
+export function withApprovalRoute(form: FormTemplate, route: FormTemplate["route"]): FormTemplate {
+  return { ...form, policy: undefined, route }
+}
+
+export function newPresetDraft(kind: Starter, manager: User) {
+  return withApprovalRoute(startFromPreset(kind, manager), [])
+}
+
+export function sampleForm(form: FormTemplate, directory: Directory, today: Jalali, selected: string, answers: Record<string, string>, stage: 1 | 3) {
+  const eligible = directory.users.filter((user) => form.companyId === "all" || user.companyId === form.companyId)
+  const defaults = exampleValues(form, 145_000_000, today)
+  const values = { ...defaults, ...answers }
+  const prepare = stage === 1 ? previewTemplate : prepareTemplate
+  const requester = eligible.find((user) => user.id === selected) ??
+    eligible.find((user) => prepare(form, user.id, values, today, directory).ok) ?? eligible[0]
+  const result = requester ? prepare(form, requester.id, values, today, directory) : null
+  return { eligible, requester, values, result }
 }

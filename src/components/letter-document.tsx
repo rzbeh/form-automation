@@ -14,6 +14,26 @@ type Props = {
   sealed?: boolean
 }
 
+export function Letterhead({ companyId, date, code, attachmentCount = 0 }: {
+  companyId: string
+  date: PreparedLetter["createdAt"]
+  code?: string
+  attachmentCount?: number
+}) {
+  const { companies } = useStore().directory
+  return (
+      <header className="paper-head">
+        <div><BrandMark compact /><strong>{companies[companyId].full}</strong></div>
+        <span>به نام خدا</span>
+        <dl className="official-meta">
+          <div><dt>شماره</dt><dd>{code ? <bdi>{toFa(code)}</bdi> : "پیش‌نویس"}</dd></div>
+          <div><dt>تاریخ</dt><dd>{formatJalali(date)}</dd></div>
+          <div><dt>پیوست</dt><dd>{attachmentCount ? toFa(attachmentCount) + " مورد" : "ندارد"}</dd></div>
+        </dl>
+      </header>
+  )
+}
+
 export function LetterDocument({ letter, code, attachments = [], showTitle, sealed }: Props) {
   const { actorName, companies, userById } = useStore().directory
   const recipients = [...new Set(letter.steps.filter((step) => step.mode !== "cc").flatMap((step) => step.assigneeIds))]
@@ -21,15 +41,7 @@ export function LetterDocument({ letter, code, attachments = [], showTitle, seal
   const Title = sealed ? "h1" : "h2"
   return (
     <article className={`letter-paper ${sealed ? "official-letter" : "draft-letter"}`}>
-      <header className="paper-head">
-        <div><BrandMark compact /><strong>{companies[letter.companyId].full}</strong></div>
-        <span>به نام خدا</span>
-        <dl className="official-meta">
-          <div><dt>شماره</dt><dd>{code ? <bdi>{toFa(code)}</bdi> : "پیش‌نویس"}</dd></div>
-          <div><dt>تاریخ</dt><dd>{formatJalali(letter.createdAt)}</dd></div>
-          <div><dt>پیوست</dt><dd>{attachments.length ? toFa(attachments.length) + " مورد" : "ندارد"}</dd></div>
-        </dl>
-      </header>
+      <Letterhead companyId={letter.companyId} date={letter.createdAt} code={code} attachmentCount={attachments.length} />
       <div className="paper-address">
         <p><b>از</b>{letter.counterpart ?? actorName(letter.requesterId)}{!letter.counterpart && sender && `، ${sender.title}`}</p>
         {recipients.length > 0 && <p><b>به</b>{recipients.map((id) => {
@@ -85,7 +97,7 @@ export function LetterDocument({ letter, code, attachments = [], showTitle, seal
       {letter.quantity && <span>مقدار {toFa(letter.quantity)}</span>}
       {letter.amount != null && <span>مبلغ {formatToman(letter.amount)}</span>}
       {showTitle && <span>اولویت {priorityLabel[letter.priority]}</span>}
-      <strong>{companies[letter.companyId].full}</strong>
+      <strong>نسخهٔ نمایشی · {companies[letter.companyId].name}</strong>
     </footer>
     </article>
   )

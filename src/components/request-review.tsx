@@ -3,7 +3,8 @@
 import { Pencil, Send, UsersRound } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { LetterDocument } from "@/components/letter-document"
-import { RequestSteps } from "@/components/forms-view"
+import { letterSteps, RequestSteps } from "@/components/forms-view"
+import { OfficeHeading } from "@/components/office-heading"
 import { RoutePreview } from "@/components/route-preview"
 import { formatToman, toFa } from "@/lib/dates"
 import { useStore } from "@/lib/store"
@@ -28,7 +29,10 @@ export function RequestReview({ letter, originalCode, original, attachments, onE
   const recipientCount = first?.assigneeIds.length ?? 0
   const bulkLetter = letter.kind === "correspondence" && letter.steps.length > 1
   const amountChanged = original?.amount != null && letter.amount != null && original.amount !== letter.amount
-  useEffect(() => { title.current?.focus() }, [])
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true })
+    title.current?.closest("main")?.scrollTo({ top: 0 })
+  }, [])
 
   async function confirm() {
     if (sent.current) return
@@ -45,34 +49,38 @@ export function RequestReview({ letter, originalCode, original, attachments, onE
 
   return (
     <div className="request-workspace">
-      <header className="request-heading">
-        <h1 tabIndex={-1} ref={title}>بازبینی و ارسال</h1>
-
-      </header>
+      <OfficeHeading title="بازبینی و ارسال" headingRef={title}
+        actions={<button type="button" className="office-button" onClick={onEdit} disabled={sending}>
+          <Pencil size={15} />ویرایش اطلاعات
+        </button>} />
       {amountChanged && <p className="surface px-4 py-3 text-sm leading-7">
         برآورد قبلی {formatToman(original.amount!)} بود. <strong>برآورد اصلاح‌شده {formatToman(letter.amount!)} است.</strong>
       </p>}
-      {!originalCode && <RequestSteps current={3} />}
+      {!originalCode && <RequestSteps current={letter.kind === "correspondence" ? 2 : 3}
+        labels={letter.kind === "correspondence" ? letterSteps : undefined}
+        label={letter.kind === "correspondence" ? "مراحل ارسال نامه" : undefined} />}
+      <div className="review-layout">
       <LetterDocument letter={letter} code={originalCode} attachments={attachments} showTitle />
       <section className="surface review-delivery">
         <div className="review-recipient">
           <UsersRound size={19} aria-hidden="true" />
-          <div><small>{recipientCount > 1 ? "گیرندگان پس از ارسال" : "گیرنده پس از ارسال"}</small><strong>{bulkLetter ? `${toFa(letter.steps.length)} امضاکننده به ترتیب` : first?.assigneeIds.map(actorName).join(" و ")}</strong></div>
+          <div>
+            <small>{bulkLetter ? "اولین امضاکننده" : recipientCount > 1 ? "گیرندگان پس از ارسال" : "گیرنده پس از ارسال"}</small>
+            <strong>{first?.assigneeIds.map(actorName).join(" و ")}</strong>
+          </div>
         </div>
-        <details open={amountChanged || undefined}>
-          <summary>مشاهده مسیر کامل درخواست</summary>
+        <details open={amountChanged || bulkLetter || undefined}>
+          <summary>{bulkLetter ? `${toFa(letter.steps.length)} امضاکننده به ترتیب` : "مشاهده مسیر کامل درخواست"}</summary>
           <RoutePreview steps={letter.steps} />
         </details>
         {error && <p className="request-error" role="alert">{error}</p>}
         <footer className="request-actions">
-          <button type="button" className="quiet-link" onClick={onEdit} disabled={sending}>
-            <Pencil size={15} />ویرایش اطلاعات
-          </button>
           <button type="button" className="primary-action" onClick={confirm} disabled={sending}>
-            <Send size={15} />{sending ? "ارسال شد" : "تأیید و ارسال"}
+            <Send size={15} />{sending ? "در حال ارسال…" : "تأیید و ارسال"}
           </button>
         </footer>
       </section>
+      </div>
     </div>
   )
 }

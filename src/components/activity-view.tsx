@@ -1,9 +1,12 @@
 "use client"
 
-import { ArrowLeft, ArrowRight, Check, ClipboardList, FilePenLine, History, Info, MessageSquare, RotateCcw, Search, Send, UserRound, X } from "lucide-react"
+import { ArrowLeft, Check, ClipboardList, FilePenLine, History, Info, MessageSquare, RotateCcw, Search, Send, UserRound, X } from "lucide-react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useState } from "react"
+import { OfficeHeading } from "@/components/office-heading"
+import { ChoiceSelect } from "@/components/ui/form-choice"
+import { Input } from "@/components/ui/input"
 import { recordHref } from "@/lib/record-href"
 import { actionText, activityMatches, canSeeActivity, letterDestination, type Activity } from "@/lib/activity"
 import { formatJalali, toFa } from "@/lib/dates"
@@ -53,25 +56,21 @@ function ManagerActivity({ subject, id }: { subject: string | null; id: string |
     setLimit(30)
   }
   return <div className="activity-page">
-    <header className="page-heading"><div><h1>گزارش فعالیت‌ها</h1>
-      <p className="heading-note">{group ? "ستاد و شرکت‌های تابعه نامی طیور" : directory.companies[currentUser.companyId].full}</p>
-    </div></header>
+    <OfficeHeading title="گزارش فعالیت‌ها" subtitle={group ? "کارتابل‌های نامی طیور" : directory.companies[currentUser.companyId].full} />
     <div className="surface activity-panel">
       <div className="activity-tools">
-        <div className="inbox-tabs" role="group" aria-label="موضوع گزارش">
+        <div className="office-tabs" role="group" aria-label="موضوع گزارش">
           {(Object.keys(sections) as (keyof typeof sections)[]).map((key) => <button key={key} aria-pressed={key === section} onClick={() => {
             setSection(key); setAction(""); setLimit(30)
           }}>{sections[key]}</button>)}
         </div>
         <div className="activity-filters">
-          <label className="activity-search"><Search size={17} aria-hidden /><input type="search" aria-label="جست‌وجو در فعالیت‌ها"
+          <label className="desk-search-field"><Search size={17} aria-hidden /><Input type="search" aria-label="جست‌وجو در فعالیت‌ها"
             placeholder="نام همکار، موضوع یا شماره نامه" value={query} onChange={(e) => { setQuery(e.target.value); setLimit(30) }} /></label>
-          <label>نوع اقدام<select aria-label="نوع اقدام" value={action} onChange={(e) => { setAction(e.target.value); setLimit(30) }}>
-            <option value="">همه اقدام‌ها</option>{actions.map((key) => <option key={key} value={key}>{actionNames[key]}</option>)}
-          </select></label>
-          {group && <label>شرکت<select aria-label="شرکت" value={company} onChange={(e) => { setCompany(e.target.value); setAction(""); setLimit(30) }}>
-            <option value="">همه شرکت‌ها</option>{directory.companyOrder.map((key) => <option key={key} value={key}>{directory.companies[key].name}</option>)}
-          </select></label>}
+          <ChoiceSelect id="report-action" aria-label="نوع اقدام" placeholder="همه اقدام‌ها" value={action} onChange={(value) => { setAction(value); setLimit(30) }}
+            items={[{ value: "", label: "همه اقدام‌ها" }, ...actions.map((key) => ({ value: key, label: actionNames[key] }))]} />
+          {group && <ChoiceSelect id="report-company" aria-label="شرکت" placeholder="همه شرکت‌ها" value={company} onChange={(value) => { setCompany(value); setAction(""); setLimit(30) }}
+            items={[{ value: "", label: "همه شرکت‌ها" }, ...directory.companyOrder.map((key) => ({ value: key, label: directory.companies[key].name }))]} />}
         </div>
       </div>
       <div className="activity-count"><span role="status">{toFa(filtered.length)} فعالیت · تازه‌ترین ابتدا · به وقت تهران</span>
@@ -90,14 +89,16 @@ function SubjectHistory({ events }: { events: Activity[] }) {
   const letter = latest?.subject === "letter" ? letters.find((item) => item.id === latest.subjectId && canSeeActivity(currentUser, item.companyId, directory)) : undefined
   const form = latest?.subject === "form" ? [...formDrafts, ...forms].find((item) => item.id === latest.subjectId && canEditForm(currentUser, item, directory)) : undefined
   return <div className="activity-page">
-    <Link className="quiet-link activity-back" href="/activity"><ArrowRight size={15} />همه فعالیت‌ها</Link>
-    {!latest ? <div className="surface empty-state"><History /><h1>سابقه‌ای در محدوده گزارش شما پیدا نشد.</h1></div> : <>
-      <header className="page-heading"><div><p className="heading-note">پیگیری {subjectNames[latest.subject]}</p>
-        <h1>{latest.title}</h1><p className="heading-note">{directory.companies[latest.companyId].full} {latest.code && <bdi> · {toFa(latest.code)}</bdi>}</p>
-      </div>
-        {letter && <Link className="primary-action" href={recordHref("letters", letter.id)}>باز کردن نامه<ArrowLeft size={15} /></Link>}
-        {form && <Link className="primary-action" href={recordHref("forms", form.id)}>باز کردن فرم<ArrowLeft size={15} /></Link>}
-      </header>
+    {!latest ? <>
+      <OfficeHeading title="پیگیری فعالیت‌ها" back={{ href: "/activity", label: "همه فعالیت‌ها" }} />
+      <div className="surface empty-state"><History /><p>سابقه‌ای در محدوده گزارش شما پیدا نشد.</p></div>
+    </> : <>
+      <OfficeHeading title={latest.title} back={{ href: "/activity", label: "همه فعالیت‌ها" }}
+        subtitle={directory.companies[latest.companyId].full + (latest.code ? " · " + toFa(latest.code) : "")}
+        actions={<>
+          {letter && <Link className="office-button" href={recordHref("letters", letter.id)}>باز کردن نامه<ArrowLeft size={15} /></Link>}
+          {form && <Link className="office-button" href={recordHref("forms", form.id)}>باز کردن فرم<ArrowLeft size={15} /></Link>}
+        </>} />
       {letter && <p className="activity-current"><ClipboardList size={18}/><strong>وضعیت فعلی</strong>{letterDestination(letter, directory)}</p>}
       <section className="surface activity-panel">
         <div className="panel-heading"><h2 className="font-bold">مسیر فعالیت‌ها</h2><small>{toFa(events.length)} فعالیت · از ابتدا تاکنون</small></div>

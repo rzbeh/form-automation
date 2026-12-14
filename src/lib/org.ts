@@ -4,6 +4,7 @@ export type User = {
   id: string
   name: string
   title: string
+  username?: string
   roleId?: string
   companyId: CompanyId
   bg: string
@@ -15,6 +16,7 @@ export type Company = {
   name: string
   full: string
   place: string
+  photoKey?: string | null
 }
 
 export const companies: Record<CompanyId, Company> = {
@@ -164,8 +166,8 @@ export const defaultDirectory = makeDirectory(initialOrganization())
 export type OrganizationChange =
   | { kind: "workflow"; settings: WorkflowSettings }
   | { kind: "role"; role: Role }
-  | { kind: "user"; user: User }
-  | { kind: "company"; company: Company; managerId: string }
+  | { kind: "user"; user: User; password?: string }
+  | { kind: "company"; company: Company; managerId: string; photo?: string | null }
 
 export function changeOrganization(organization: Organization, change: OrganizationChange): Organization | string {
   function upsert<T extends { id: string }>(items: T[], item: T) {

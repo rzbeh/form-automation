@@ -1,4 +1,4 @@
-import { day, fromFaDigits, parseAmount, TODAY, toFa } from "./dates"
+import { compareJalali, fromFaDigits, parseDateValue, parseAmount, TODAY, toFa } from "./dates"
 import { canFileForm, parseMultipleChoices, prepareTemplate } from "./forms"
 import { defaultDirectory, type Directory, type User } from "./org"
 import type { CreatableKind, FormField, FormTemplate, Letter, PreparedLetter } from "./types"
@@ -22,17 +22,19 @@ export type EmployeeForm = FormChoice & (
   | { kind: "custom"; template: FormTemplate }
 )
 
+export const correspondenceFields = {
+  company: { variable: "company", label: "شرکت‌های مقصد", type: "multiselect", required: true },
+  recipient: { variable: "recipient", label: "گیرندگان", type: "multiselect", required: true },
+  subject: { variable: "subject", label: "موضوع نامه", type: "text", required: true },
+  body: { variable: "body", label: "متن نامه", type: "textarea", required: true, minLength: 8 },
+  needed: { variable: "needed", label: "مهلت پاسخ", type: "date", required: true },
+} satisfies Record<string, RequestField>
+
 export const correspondenceForm: EmployeeForm = {
   kind: "correspondence",
   title: "نامه جدید",
   description: "",
-  fields: [
-    { variable: "company", label: "شرکت‌های مقصد", type: "multiselect", required: true },
-    { variable: "recipient", label: "گیرندگان", type: "multiselect", required: true },
-    { variable: "subject", label: "موضوع نامه", type: "text", required: true },
-    { variable: "body", label: "متن نامه", type: "textarea", required: true, minLength: 8 },
-    { variable: "needed", label: "مهلت پاسخ", type: "date", required: true },
-  ],
+  fields: Object.values(correspondenceFields),
 }
 
 const amount: RequestField = { variable: "amount", label: "مبلغ برآوردی (تومان)", type: "amount", required: true }
@@ -99,6 +101,38 @@ export function readCorrespondenceSelection(value = "") {
   return saved.startsWith("[") ? parseMultipleChoices(saved) : saved ? [saved] : []
 }
 
+export function encodeSelection(selected: string[]) {
+  return selected.length ? JSON.stringify(selected) : ""
+}
+
+export function changeDestination(values: Record<string, string>, company: string, directory: Directory) {
+  const destinations = readCorrespondenceSelection(company) ?? []
+  const recipients = (readCorrespondenceSelection(values.recipient) ?? []).filter((id) => {
+    const person = directory.userById(id)
+    return person && destinations.includes(person.companyId)
+  })
+  return { ...values, company, recipient: encodeSelection(recipients) }
+}
+
+export function correspondenceAddress(values: Record<string, string>, user: User, directory: Directory) {
+  const destinations = readCorrespondenceSelection(values.company) ?? []
+  const recipientIds = readCorrespondenceSelection(values.recipient) ?? []
+  const colleagues = directory.users.filter((person) => person.id !== user.id)
+  const companies = directory.companyOrder.filter((id) => colleagues.some((person) => person.companyId === id))
+  const available = colleagues.filter((person) => destinations.includes(person.companyId))
+  const recipients = recipientIds.flatMap((id) => available.find((person) => person.id === id) ?? [])
+  const missing = destinations.filter((id) => !recipients.some((person) => person.companyId === id))
+  const errors: Record<string, string> = {}
+  if (!destinations.length || destinations.some((id) => !companies.includes(id))) {
+    errors.company = "شرکت‌های مقصد را از فهرست انتخاب کنید."
+  } else if (recipients.length !== recipientIds.length) {
+    errors.recipient = "گیرندگان را از میان کارکنان شرکت‌های مقصد انتخاب کنید."
+  } else if (missing.length) {
+    errors.recipient = `برای ${missing.map((id) => directory.companies[id].name).join("، ")} گیرنده انتخاب کنید.`
+  }
+  return { companies, destinations, available, recipients, errors }
+}
+
 export function inputErrors(form: EmployeeForm, values: Record<string, string>) {
   const errors: Record<string, string> = {}
   for (const field of form.fields) {
@@ -107,6 +141,7 @@ export function inputErrors(form: EmployeeForm, values: Record<string, string>) 
       if (field.required) errors[field.variable] = `«${field.label}» را تکمیل کنید.`
       continue
     }
+    if (field.type === "date" && !parseDateValue(value)) errors[field.variable] = "تاریخ معتبر انتخاب کنید."
     if (field.type === "multiselect") {
       const selected = form.kind === "correspondence" ? readCorrespondenceSelection(value) : parseMultipleChoices(value)
       if (!selected || (field.options && selected.some((option) => !field.options?.includes(option)))) errors[field.variable] = `گزینه‌های معتبر «${field.label}» را انتخاب کنید.`
@@ -122,7 +157,9 @@ export function inputErrors(form: EmployeeForm, values: Record<string, string>) 
       errors[field.variable] = "لطفاً توضیح بیشتری بنویسید (حداقل ۸ حرف)."
     }
   }
-  if (form.kind === "leave" && Number(values.end) < Number(values.start) && values.end) {
+  const start = parseDateValue(values.start)
+  const end = parseDateValue(values.end)
+  if (form.kind === "leave" && start && end && compareJalali(end, start) < 0) {
     errors.end = "تاریخ پایان باید برابر یا بعد از تاریخ شروع باشد."
   }
   return errors
@@ -173,26 +210,12 @@ export function prepareRequest(form: EmployeeForm, user: User, values: Record<st
 
 function prepareFromFields(form: EmployeeForm, user: User, values: Record<string, string>, today: typeof TODAY, directory: Directory): Result<PreparedLetter> {
   if (form.kind === "correspondence") {
-    const destinations = readCorrespondenceSelection(values.company)
-    const recipientIds = readCorrespondenceSelection(values.recipient)
-    if (!destinations?.length || destinations.some((id) => !Object.hasOwn(directory.companies, id))) {
-      return { ok: false, error: "شرکت‌های مقصد را از فهرست انتخاب کنید." }
-    }
-    const recipients: User[] = []
-    for (const id of recipientIds ?? []) {
-      const recipient = directory.userById(id)
-      if (!recipient || recipient.id === user.id || !destinations.includes(recipient.companyId)) {
-        return { ok: false, error: "گیرندگان را از میان کارکنان شرکت‌های مقصد انتخاب کنید." }
-      }
-      recipients.push(recipient)
-    }
-    if (!recipients.length || destinations.some((id) => !recipients.some((recipient) => recipient.companyId === id))) {
-      return { ok: false, error: "برای هر شرکت مقصد دست‌کم یک گیرنده انتخاب کنید." }
-    }
+    const { destinations, recipients, errors } = correspondenceAddress(values, user, directory)
+    if (errors.company || errors.recipient) return { ok: false, error: errors.company || errors.recipient }
     const title = values.subject?.trim()
     const body = values.body?.trim()
-    const due = Number(values.needed)
-    if (!title || !body || body.length < 8 || !Number.isInteger(due) || due < 1 || due > 30) {
+    const due = parseDateValue(values.needed)
+    if (!title || !body || body.length < 8 || !due) {
       return { ok: false, error: "موضوع، متن و مهلت پاسخ را تکمیل کنید." }
     }
     const first = recipients[0]
@@ -202,7 +225,7 @@ function prepareFromFields(form: EmployeeForm, user: User, values: Record<string
       summary: multiple
         ? `${toFa(recipients.length)} گیرنده · ${toFa(destinations.length)} شرکت مقصد`
         : directory.companies[first.companyId].name + " · " + first.name,
-      createdAt: today, deadline: day(due), priority: "normal",
+      createdAt: today, deadline: due, priority: "normal",
       steps: [makeStep("recipient", "بررسی نامه", multiple ? "parallel" : "sequential", recipients.map((recipient) => recipient.id))],
       additionalFields: multiple ? destinations.map((id) => ({
         label: directory.companies[id].name,
@@ -212,19 +235,23 @@ function prepareFromFields(form: EmployeeForm, user: User, values: Record<string
   }
   if (form.kind === "custom") return prepareTemplate(form.template, user.id, values, today, directory, user.companyId)
   if (form.kind === "leave") {
+    const start = parseDateValue(values.start)
+    const end = parseDateValue(values.end)
+    if (!start || !end) return { ok: false, error: "تاریخ شروع و پایان مرخصی را انتخاب کنید." }
     return prepareLetter({
       kind: "leave",
       requesterId: user.id,
-      start: day(Number(values.start)),
-      end: day(Number(values.end)),
+      start, end,
       leaveType: values.leaveType ?? "",
       cover: values.cover ?? "",
       reason: values.reason ?? "",
     }, today, directory)
   }
+  const needed = parseDateValue(values.needed)
+  if (!needed) return { ok: false, error: "تاریخ مورد نیاز را انتخاب کنید." }
   const purchase = {
     requesterId: user.id,
-    needed: day(Number(values.needed)),
+    needed,
     amount: parseAmount(values.amount ?? "") ?? 0,
     note: values.note ?? "",
   }

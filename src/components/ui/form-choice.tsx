@@ -34,9 +34,9 @@ export function ChoiceSelect({ id, name, items, placeholder = "انتخاب کن
   )
 }
 
-function matchChoice(item: Choice, query: string) {
-  const clean = (value: string) => normalizeQuery(value).replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, "")
-  return clean(query).split(" ").every((word) => clean(item.label).includes(word))
+export function matchChoice(item: Choice, query: string) {
+  const label = normalizeQuery(item.label).replaceAll(" ", "")
+  return normalizeQuery(query).split(" ").every((word) => label.includes(word))
 }
 
 function ChoiceList({ anchor }: { anchor?: React.RefObject<HTMLDivElement | null> }) {

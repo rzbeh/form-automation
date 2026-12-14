@@ -1,4 +1,4 @@
-import { day, formatJalali, formatToman, fromFaDigits, parseAmount, toFa, type Jalali } from "./dates"
+import { compareJalali, formatJalali, formatToman, parseAmount, parseDateValue, shiftDate, type Jalali } from "./dates"
 import { companies, companyOrder, defaultDirectory, type Directory, type User } from "./org"
 import type { CompanyId, FormField, FormTemplate, Letter, PreparedLetter, RouteRule, Step } from "./types"
 import { operationalForm, operationalScenarios } from "./operational-scenarios"
@@ -82,6 +82,8 @@ export function stepsForForm(form: FormTemplate, requesterId: string, amount: nu
     steps.push(makeStep(stepId, rule.title, resolved.mode, resolved.ids))
   }
   if (steps.length === 0) {
+    // An explicit route must never be redirected to someone outside the template.
+    if (!form.policy) return []
     const manager = directory.companyManager[companyId]
     const fallback = ["mina", directory.companyManager.holding, directory.companyManager.farm].find((id) => id && id !== requesterId && directory.userById(id))
     const who = manager && manager !== requesterId ? manager : fallback
@@ -132,7 +134,7 @@ export function parseMultipleChoices(raw: string): string[] | null {
   }
 }
 
-export function validateForm(form: FormTemplate, directory = defaultDirectory): string | null {
+export function validateContent(form: FormTemplate): string | null {
   if (form.title.trim().length < 3) return "نام فرم را کامل‌تر بنویسید."
   if (form.fields.length === 0) return "حداقل یک فیلد لازم است."
   const names = new Set<string>()
@@ -149,11 +151,24 @@ export function validateForm(form: FormTemplate, directory = defaultDirectory): 
     }
   }
   if (form.body.trim().length < 8) return "متن نامه را بنویسید."
+  const unknown = tokensIn(form.body).filter(
+    (token) => !names.has(token) && !(SYSTEM_VARIABLES as readonly string[]).includes(token)
+  )
+  if (unknown.length > 0) return `این متغیرها در فیلدها نیستند: ${unknown.join("، ")}`
+  return null
+}
+
+export function validateForm(form: FormTemplate, directory = defaultDirectory): string | null {
+  return validateContent(form) ?? validateRoute(form, directory)
+}
+
+function validateRoute(form: FormTemplate, directory: Directory): string | null {
   if (form.policy === "expense" && !form.fields.some((field) => field.type === "amount" && field.required)) {
     return "برای روال هزینه‌ها، یک پرسش الزامی برای مبلغ لازم است."
   }
-  if (rulesForForm(form).length === 0) return "حداقل یک ایستگاه برای مسیر بگذارید."
-  for (const rule of rulesForForm(form)) {
+  const rules = rulesForForm(form)
+  if (!rules.length) return "دست‌کم یک امضاکننده انتخاب کنید."
+  for (const rule of rules) {
     if (rule.kind === "person" && !directory.userById(rule.userId ?? "")) return "امضاکننده را از فهرست کاربران انتخاب کنید."
     if (rule.kind === "role") {
       if (!directory.roles.some((role) => role.id === rule.roleId)) return "نقش امضاکننده را انتخاب کنید."
@@ -163,14 +178,56 @@ export function validateForm(form: FormTemplate, directory = defaultDirectory): 
       }
     }
   }
-  const unknown = tokensIn(form.body).filter(
-    (token) => !names.has(token) && !(SYSTEM_VARIABLES as readonly string[]).includes(token)
-  )
-  if (unknown.length > 0) return `این متغیرها در فیلدها نیستند: ${unknown.join("، ")}`
   return null
 }
 
+export type PublicationIssue = { stage: 1 | 2; message: string }
+
+// A test response can be incomplete or outside a conditional route. Check the
+// configured audience and the actual workflow boundaries instead of test data.
+export function publicationIssue(form: FormTemplate, directory: Directory): PublicationIssue | null {
+  const content = validateContent(form)
+  if (content) return { stage: 1, message: content }
+  const users = directory.users.filter((user) => canFileForm(form, user))
+  if (!users.length) return { stage: 1, message: "واحد انتخاب‌شده کاربری برای ثبت درخواست ندارد." }
+
+  const route = validateRoute(form, directory)
+  if (route) return { stage: 2, message: route }
+  const rules = rulesForForm(form)
+  const amounts: (number | null)[] = [null]
+  if (rules.some((rule) => rule.when !== "always")) {
+    if (!form.fields.some((field) => field.type === "amount")) {
+      return { stage: 2, message: "فرم پرسش مبلغ ندارد. شرط مبلغ را از مراحل امضا بردارید یا پرسش مبلغ اضافه کنید." }
+    }
+    const { companyCeiling, groupCeiling } = directory.workflow
+    amounts.push(companyCeiling + 1, groupCeiling + 1)
+  }
+  const usable = users.some((user) => amounts.some((amount) => {
+    const steps = stepsForForm(form, user.id, amount, directory)
+    return steps.length > 0 && steps.every((step) => step.assigneeIds.every((id) => directory.userById(id)))
+  }))
+  if (usable) return null
+  return { stage: 2, message: "هیچ‌کدام از کارکنان این واحد مسیر امضای معتبر ندارند. امضاکننده‌ای غیر از ثبت‌کننده انتخاب کنید." }
+}
+
 export function prepareTemplate(
+  form: FormTemplate,
+  requesterId: string,
+  raw: Record<string, string>,
+  today: Jalali,
+  directory = defaultDirectory,
+  origin?: CompanyId,
+): Result<PreparedLetter> {
+  const draft = previewTemplate(form, requesterId, raw, today, directory, origin)
+  if (!draft.ok) return draft
+  const problem = validateRoute(form, directory)
+  if (problem) return { ok: false, error: problem }
+  const steps = stepsForForm(form, requesterId, draft.letter.amount ?? null, directory, origin)
+  if (!steps.length) return { ok: false, error: "برای این درخواست امضاکننده‌ای پیدا نشد. ترتیب امضا و شرایط مراحل را بررسی کنید." }
+  return { ok: true, message: "درخواست شما ارسال شد.", letter: { ...draft.letter, steps } }
+}
+
+export function previewTemplate(
   form: FormTemplate,
   requesterId: string,
   raw: Record<string, string>,
@@ -182,7 +239,7 @@ export function prepareTemplate(
   if (!account) return { ok: false, error: "کاربر پیدا نشد." }
   const user = origin ? { ...account, companyId: origin } : account
   if (!canFileForm(form, user)) return { ok: false, error: "این فرم برای شرکت شما باز نیست." }
-  const problem = validateForm(form, directory)
+  const problem = validateContent(form)
   if (problem) return { ok: false, error: problem }
 
   const values: Record<string, string> = {
@@ -192,7 +249,7 @@ export function prepareTemplate(
     امروز: formatJalali(today),
   }
   let amount: number | null = null
-  let deadline = day(21)
+  let deadline = shiftDate(today, 7)
 
   for (const field of form.fields) {
     const entered = (raw[field.variable] ?? "").trim()
@@ -209,12 +266,10 @@ export function prepareTemplate(
       continue
     }
     if (field.type === "date") {
-      const dayNumber = Number(fromFaDigits(entered))
-      if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > 30) {
-        return { ok: false, error: `«${field.label}» یک روز از آذر باشد.` }
-      }
-      deadline = day(dayNumber)
-      values[field.variable] = `${toFa(dayNumber)} آذر`
+      const date = parseDateValue(entered)
+      if (!date) return { ok: false, error: `برای «${field.label}» تاریخ معتبر انتخاب کنید.` }
+      deadline = date
+      values[field.variable] = formatJalali(date)
       continue
     }
     if (field.type === "number" && parseAmount(entered, true) == null) {
@@ -244,14 +299,16 @@ export function prepareTemplate(
     const end = form.fields.find((f) => f.id === "پایان" && f.type === "date")
     subject = ""
     if (start && end && raw[start.variable] && raw[end.variable]) {
-      if (Number(fromFaDigits(raw[end.variable])) < Number(fromFaDigits(raw[start.variable]))) {
+      if (compareJalali(parseDateValue(raw[end.variable])!, parseDateValue(raw[start.variable])!) < 0) {
         return { ok: false, error: "تاریخ پایان مرخصی باید برابر یا بعد از تاریخ شروع باشد." }
       }
       subject = `${values[start.variable]} تا ${values[end.variable]}`
     }
   }
 
-  const title = subject ? `${form.title}، ${subject.slice(0, 42)}` : form.title
+  const subjectField = form.starter === "letter" ? form.fields.find((field) => field.id === "موضوع") : undefined
+  const letterSubject = subjectField && raw[subjectField.variable]?.trim()
+  const title = letterSubject || (subject ? `${form.title}، ${subject.slice(0, 42)}` : form.title)
   const priority =
     amount != null && amount > directory.workflow.groupCeiling
       ? "immediate"
@@ -260,13 +317,11 @@ export function prepareTemplate(
         : "normal"
   const companyId = letterCompany(form, requesterId, directory, origin)
 
-  const steps = stepsForForm(form, requesterId, amount, directory, origin)
-  if (steps.length === 0) return { ok: false, error: "برای یکی از مراحل فرم، امضاکننده‌ای در واحد مقصد در دسترس نیست." }
   const body = renderTemplate(form.body, values)
   if (body.trim().length < 8) return { ok: false, error: "متن نامه کوتاه است." }
   return {
     ok: true,
-    message: "درخواست شما ارسال شد.",
+    message: "پیش‌نمایش نامه",
     letter: {
       kind: "custom",
       requesterId,
@@ -275,14 +330,15 @@ export function prepareTemplate(
       summary: form.summary,
       body,
       createdAt: today,
-      additionalFields: unusedFields(form).map((field) => ({ label: field.label, value: values[field.variable]! })),
+      additionalFields: unusedFields(form).filter((field) => !letterSubject || field !== subjectField)
+        .map((field) => ({ label: field.label, value: values[field.variable]! })),
       formTitle: form.title,
       requestValues: { ...raw },
       templateSnapshot: structuredClone(form),
       amount: amount ?? undefined,
       priority,
       deadline,
-      steps,
+      steps: [],
     },
   }
 }

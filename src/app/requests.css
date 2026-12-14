@@ -3,12 +3,6 @@
   display: grid;
   gap: var(--desk-gap);
 }
-.request-heading { display: grid; gap: 5px; }
-.request-heading h1 { font-size: clamp(23px, 2vw, 30px); font-weight: 700; line-height: 1.5; }
-.request-heading h1:focus { outline: none; }
-.request-heading p, .request-heading a { font-size: 13px; line-height: 1.9; color: var(--desk-muted); }
-.request-heading a { display: inline-flex; align-items: center; gap: 6px; width: fit-content; }
-.request-heading a:hover { text-decoration: underline; }
 .request-steps {
   display: flex;
   align-items: center;
@@ -92,8 +86,6 @@
 .review-delivery details { margin-top: 13px; }
 .review-delivery summary { color: var(--primary); }
 .review-delivery .route-preview { margin-top: 12px; }
-.manager-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.manager-heading a.primary-action { color: var(--primary-foreground); text-decoration: none; }
 .builder-panel { padding: clamp(17px, 2vw, 28px); }
 .builder-panel h2 { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 720; }
 .builder-panel h2 svg { color: var(--primary); }
@@ -103,9 +95,6 @@
 .managed-row>div { flex: 1 1 170px; min-width: 0; overflow-wrap: anywhere; }
 .managed-row strong { font-size: 14px; }
 .managed-row small { margin: 0; }
-.builder-amounts { display: flex; flex-wrap: wrap; gap: 5px; }
-.builder-amounts button { min-height: 33px; border: 1px solid var(--desk-edge); border-radius: 8px; padding: 4px 8px; }
-.builder-amounts button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
 @media (max-width: 700px) {
   .form-choices { grid-template-columns: 1fr; }
   .request-workspace { gap: 13px; }

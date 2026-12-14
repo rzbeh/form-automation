@@ -1,4 +1,6 @@
-import { canReadDeskLetter, deskSnapshot, freshDesk } from "./desk"
+import { registry } from "./nami-companies"
+import { networkForms } from "./network-forms"
+import { demoAccounts, resolveSubmission, canReadDeskLetter, deskSnapshot, freshDesk, upgradeNamiDesk } from "./desk"
 import assert from "node:assert/strict"
 import test from "node:test"
 import { day, TODAY } from "./dates"
@@ -244,7 +246,7 @@ test("a returned feed discrepancy reopens with its answers and reaches the facto
 
 test("the authenticated desk grants future signers visibility without granting their turn", () => {
   const data = freshDesk()
-  assert.equal(data.organization.users.length, 5)
+  assert.equal(data.organization.users.length, Object.keys(registry).length)
   const letter = data.letters.find((item) => item.templateSnapshot?.id === "delivery-permit")!
   const owner = data.organization.users.find((person) => person.id === "amirhossein")!
   const outsider = data.organization.users.find((person) => person.id === "hatch-manager")!
@@ -257,16 +259,195 @@ test("the authenticated desk grants future signers visibility without granting t
 })
 
 test("company portfolios reference only personal exchanges and keep the home file even when empty", () => {
-  const { letters, organization } = freshDesk()
+  const { letters: allLetters, organization } = freshDesk()
+  const letters = allLetters.filter((letter) => ["delivery-permit", "stock-check", "delivery-report"].includes(letter.templateSnapshot?.id ?? ""))
   const directory = makeDirectory(organization)
   const [farm, feed, hatch, plant, holding] = directory.users
   const [delivery, receipt, report] = letters
   const desks = portfoliosFor(letters, holding, directory)
-  assert.deepEqual(desks.map(({ company }) => company.id), [holding.companyId, farm.companyId, plant.companyId])
-  assert.deepEqual(desks.map(({ letters }) => letters), [[delivery, report], [delivery], [report]])
+  assert.deepEqual(desks.map(({ company }) => company.id), [holding.companyId, plant.companyId, farm.companyId])
+  assert.deepEqual(desks.map(({ letters }) => letters), [[report, delivery], [report], [delivery]])
   assert.deepEqual(portfoliosFor(letters, hatch, directory)[0].letters, [receipt])
   assert.deepEqual(portfoliosFor([], hatch, directory), [{ company: directory.companies[hatch.companyId], letters: [], own: true }])
   const sent = portfoliosFor([delivery], farm, directory)
   assert.deepEqual(sent.map(({ company }) => company.id), [farm.companyId, feed.companyId, plant.companyId, holding.companyId])
   assert.ok(sent.every((desk) => desk.letters.length === 1 && desk.letters[0] === delivery))
+})
+
+test("folders and letters rank by personal action, priority and registration date and time", () => {
+  const { letters, organization } = freshDesk()
+  const directory = makeDirectory(organization)
+  const [farm, feed, hatch, plant, holding] = directory.users
+  const report = letters.find((letter) => letter.templateSnapshot?.id === "delivery-report")!
+  const item = (id: string, author: typeof farm, priority: typeof report.priority, date: number, time: string) => ({
+    ...report, id, requesterId: author.id, companyId: author.companyId, priority, createdAt: day(date),
+    thread: [{ ...report.thread[0], at: day(date), time }],
+  })
+  const filed = { ...item("filed", hatch, "immediate", 23, "14:00"), status: "done" as const }
+  const ordinary = item("ordinary", farm, "normal", 22, "12:00")
+  const early = item("early", plant, "urgent", 20, "08:00")
+  const late = item("late", feed, "urgent", 20, "15:00")
+  const newest = item("newest", plant, "urgent", 21, "09:00")
+  const immediate = item("immediate", feed, "immediate", 18, "07:00")
+  const input = [filed, ordinary, early, late, newest, immediate]
+  const [home, ...partners] = portfoliosFor(input, holding, directory)
+  assert.deepEqual(home.letters.map((letter) => letter.id), ["immediate", "newest", "late", "early", "ordinary", "filed"])
+  assert.deepEqual(partners.map(({ company }) => company.id), [feed.companyId, plant.companyId, farm.companyId, hatch.companyId])
+  assert.deepEqual(partners[0].letters.map((letter) => letter.id), ["immediate", "late"])
+  const afterSigning = input.map((letter) => letter === immediate ? { ...letter, status: "done" as const } : letter)
+  assert.equal(portfoliosFor(afterSigning, holding, directory)[1].company.id, plant.companyId)
+  assert.equal(input[0], filed)
+})
+
+test("the five original desks and their scenarios survive directory expansion", () => {
+  const data = freshDesk()
+  const directory = makeDirectory(data.organization)
+  assert.deepEqual(directory.companyOrder.slice(0, 5).map((id) => directory.companies[id].name), [
+    "یاشار مرغ صحرا", "خوراک نامی طیور گلستان", "جوجه‌کشی همای استرآباد", "بال درنا سپید نامی", "نامی طیور پارس",
+  ])
+  const samples = data.letters.filter((letter) => letter.templateSnapshot?.id.startsWith("nami-"))
+  assert.equal(samples.length, 6)
+  assert.equal(new Set(samples.map((letter) => letter.requesterId)).size, 5)
+  for (const letter of samples) {
+    const form = letter.templateSnapshot!
+    assert.equal(validateForm(form, directory), null)
+    assert.ok(!letter.body.includes("{{"))
+    assert.ok(letter.steps.every((step) => step.assigneeIds.every((id) => directory.userById(id) && id !== letter.requesterId)))
+    assert.equal(data.activity.filter((event) => event.subjectId === letter.id && event.action === "register").length, 1)
+  }
+  assert.equal(portfoliosFor(data.letters, directory.userById("amirhossein")!, directory).length, Object.keys(registry).length)
+})
+
+test("upgrading a saved demo preserves custom data and never reinstalls deleted forms", () => {
+  const data = freshDesk()
+  delete data.namiSeedVersion
+  const old = data.letters.slice(0, 3)
+  data.letters = structuredClone(old)
+  data.activity = data.activity.filter((event) => old.some(({ id }) => id === event.subjectId))
+  data.forms = data.forms.slice(0, 3)
+  data.formDrafts = [{ ...data.forms[0], id: "nami-feed-order", title: "فرم شخصی" }]
+  data.organization.companies.feed = { ...companies.feed, place: "انبار شمالی" }
+  data.organization.companies.slaughter = { ...companies.slaughter, name: "نام دلخواه" }
+  data.accountSignatures = { reza: [[[0, 0], [1, 1]]] }
+  assert.equal(upgradeNamiDesk(data), true)
+  assert.equal(data.organization.companies.feed.name, "خوراک نامی طیور گلستان")
+  assert.equal(data.organization.companies.feed.place, "انبار شمالی")
+  assert.equal(data.organization.companies.slaughter.name, "نام دلخواه")
+  assert.deepEqual(data.letters.slice(0, 3), old)
+  assert.deepEqual(data.accountSignatures, { reza: [[[0, 0], [1, 1]]] })
+  assert.equal(data.formDrafts[0].title, "فرم شخصی")
+  assert.ok(!data.forms.some((form) => form.id === "nami-feed-order"))
+  assert.equal(new Set(data.letters.map(({ code }) => code)).size, data.letters.length)
+  assert.ok(data.forms.some((form) => form.id === "nami-planning"))
+  data.forms = data.forms.filter((form) => form.id !== "nami-planning")
+  const saved = structuredClone(data)
+  assert.equal(upgradeNamiDesk(data), false)
+  assert.deepEqual(data, saved)
+})
+
+test("every registered demo company has a unique login, two own forms and a visible outgoing letter", () => {
+  const data = freshDesk()
+  const directory = makeDirectory(data.organization)
+  const records = Object.values(registry)
+  assert.equal(records.length, 24)
+  assert.equal(new Set(records.map((item) => item.nationalId)).size, records.length)
+  assert.equal(new Set(demoAccounts.map((account) => account.username)).size, records.length)
+  assert.equal(new Set(demoAccounts.map((account) => account.sign)).size, records.length)
+  assert.deepEqual(new Set(directory.companyOrder), new Set(Object.keys(registry)))
+  for (const account of demoAccounts) {
+    const user = directory.userById(account.id)!
+    assert.equal(user.companyId, account.companyId)
+    assert.equal(directory.companyManager[user.companyId], user.id)
+    assert.equal(directory.companies[user.companyId].name, registry[account.companyId].name)
+    const snapshot = deskSnapshot(data, user, 1)
+    assert.ok(snapshot.letters.some((letter) => letter.requesterId === user.id))
+    assert.ok(snapshot.letters.every((letter) => canReadDeskLetter(letter, user.id)))
+    assert.equal(snapshot.forms.filter((form) => form.companyId === user.companyId &&
+      /^(network|nami)-/.test(form.id)).length, 2)
+  }
+})
+
+test("all added forms can be filed by their desk and are routed to the declared delegates in order", () => {
+  const data = freshDesk()
+  const directory = makeDirectory(data.organization)
+  for (const sample of networkForms(TODAY)) {
+    const owner = directory.userById(directory.companyManager[sample.from])!
+    const input = { kind: "custom" as const, formId: sample.id, values: sample.values }
+    const result = resolveSubmission(data, owner, input, directory)
+    assert.ok(result.ok, sample.id)
+    assert.ok(!result.letter.body.includes("{{"))
+    assert.deepEqual(result.letter.steps.map((step) => step.assigneeIds), sample.to.map((id) => [directory.companyManager[id]]))
+    const other = directory.userById(directory.companyManager[sample.to[0]])!
+    assert.equal(resolveSubmission(data, other, input, directory).ok, false)
+    assert.equal(data.letters.filter((letter) => letter.templateSnapshot?.id === sample.id).length, sample.example ? 1 : 0)
+  }
+})
+
+test("version one upgrade retains deletions, edits, and draft IDs while adding the new desks once", () => {
+  const data = freshDesk()
+  data.namiSeedVersion = 1
+  const org = data.organization
+  org.companyOrder = org.companyOrder.slice(0, 5)
+  org.users = org.users.slice(0, 5)
+  org.companies = Object.fromEntries(org.companyOrder.map((id) => [id, org.companies[id]]))
+  org.companyManager = Object.fromEntries(org.users.map((user) => [user.companyId, user.id]))
+  data.forms = data.forms.filter((form) => !form.id.startsWith("network-") && form.id !== "nami-planning")
+  data.forms[0].title = "ویرایش شخصی"
+  data.formDrafts = [{ ...data.forms[0], id: "network-rose-stay" }]
+  data.letters = data.letters.filter((letter) => !letter.templateSnapshot?.id.startsWith("network-"))
+  data.activity = data.activity.filter((event) => data.letters.some(({ id }) => id === event.subjectId))
+  const original = structuredClone(data.letters)
+  assert.ok(upgradeNamiDesk(data))
+  assert.equal(org.companyOrder.length, 24)
+  assert.equal(data.forms[0].title, "ویرایش شخصی")
+  assert.equal(data.forms.some((form) => ["nami-planning", "network-rose-stay"].includes(form.id)), false)
+  assert.deepEqual(data.letters.slice(0, original.length), original)
+  assert.equal(new Set(data.letters.map(({ code }) => code)).size, data.letters.length)
+  assert.equal(upgradeNamiDesk(data), false)
+})
+
+test("every home cartable has an outgoing and an actionable incoming sample letter", () => {
+  const data = freshDesk()
+  const directory = makeDirectory(data.organization)
+  const letters = data.letters.filter((letter) => letter.kind === "correspondence")
+  assert.equal(letters.length, demoAccounts.length)
+  for (const user of directory.users) {
+    const [home] = portfoliosFor(letters, user, directory)
+    assert.equal(home.letters.length, 2)
+    assert.ok(home.letters.some((letter) => letter.requesterId === user.id))
+    assert.ok(home.letters.some((letter) => letter.requesterId !== user.id && isActionable(letter, user.id)))
+  }
+})
+
+
+test("managed accounts authenticate, keep credentials private and retain their identity after a password reset", async () => {
+  const { authenticate, saveDirectory } = await import("./desk-administration")
+  const stored = { revision: 1, data: freshDesk() }
+  const user = { id: "new-clerk", name: "کارشناس جدید", title: "کارشناس دفتر", username: "New.Clerk",
+    companyId: "feed", roleId: "employee", bg: "#fff", fg: "#222" }
+  assert.equal(await saveDirectory(stored, { kind: "user", user, password: "Initial-Test-1" }), undefined)
+  assert.equal((await authenticate(stored, " NEW.CLERK ", "Initial-Test-1"))?.id, user.id)
+  assert.equal(typeof await saveDirectory(stored, { kind: "user", user: { ...user, id: "other-clerk" }, password: "Other-Test-2" }), "string")
+  assert.equal(await saveDirectory(stored, { kind: "user", user, password: "Changed-Test-2" }), undefined)
+  assert.equal(await authenticate(stored, "new.clerk", "Initial-Test-1"), undefined)
+  assert.equal((await authenticate(stored, "new.clerk", "Changed-Test-2"))?.id, user.id)
+  const snapshot = deskSnapshot(stored.data, user, stored.revision)
+  assert.equal("passwords" in snapshot, false)
+  assert.equal(JSON.stringify(stored).includes("Changed-Test-2"), false)
+})
+
+test("removing a seeded unit cover persists and an explicit restore recovers the source", async () => {
+  const { saveDirectory } = await import("./desk-administration")
+  const { companyCover } = await import("./company-covers")
+  const stored = { revision: 1, data: freshDesk() }
+  const org = stored.data.organization
+  const change = { kind: "company" as const, company: org.companies.feed, managerId: org.companyManager.feed }
+  const original = companyCover(change.company)
+  assert.ok(original?.source)
+  assert.equal(await saveDirectory(stored, { ...change, photo: null }), undefined)
+  assert.equal(await saveDirectory(stored, change), undefined)
+  assert.equal(companyCover(stored.data.organization.companies.feed), undefined)
+  assert.equal(typeof await saveDirectory(stored, { ...change, photo: "data:image/jpeg;base64,YnJva2Vu" }), "string")
+  assert.equal(await saveDirectory(stored, { ...change, photo: "default" }), undefined)
+  assert.deepEqual(companyCover(stored.data.organization.companies.feed), original)
 })

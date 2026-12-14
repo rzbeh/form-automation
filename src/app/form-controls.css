@@ -112,5 +112,25 @@
 .form-radio[data-checked] { border-color: var(--primary); }
 .form-radio [data-slot="radio-group-indicator"] { width: 9px; height: 9px; border-radius: 50%; background: var(--primary); }
 .form-radio:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.studio-method:has(.form-radio[data-checked]) { border-color: var(--ring); background: var(--accent); }
 .admin-fields input:not([type="hidden"], .choice-search-input) { min-height: var(--form-control-height); }
+
+.date-trigger { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.date-trigger svg { color: var(--muted-foreground); }
+.date-calendar {
+  width: min(302px, 100vw - 20px);
+  max-height: min(var(--available-height), 90dvh);
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 32px #19294520;
+}
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 10px 0; text-align: center; }
+.date-grid span { font-size: 12px; color: var(--muted-foreground); padding-bottom: 5px; }
+.date-grid button { min-height: 36px; border-radius: 8px; }
+.date-grid button:hover { background: var(--accent); }
+.date-grid button[aria-current] { box-shadow: inset 0 0 0 1px var(--primary); color: var(--primary); }
+.date-grid button[aria-pressed=true] { color: var(--primary-foreground); background: var(--primary); }

@@ -11,7 +11,7 @@
   width: min(100%, 840px); display: grid; grid-template-columns: 1fr 1fr; overflow: hidden;
   border-radius: 20px; border: 1px solid var(--office-line); box-shadow: 0 20px 70px #19384412;
 }
-.desk-login-card { display: grid; gap: 22px; padding: clamp(24px,4vw,44px); background: white; }
+.desk-login-card { min-width: 0; grid-template-columns: minmax(0, 1fr); display: grid; gap: 22px; padding: clamp(24px,4vw,44px); background: white; }
 .desk-login-card h1 { font-size: 24px; font-weight: 780; }
 .login-illustration { display: grid; place-items: center; }
 .login-illustration svg { width: 100%; }
@@ -19,10 +19,6 @@
   .login-panel { grid-template-columns: minmax(0,1fr); max-width: 400px; }
   .login-panel .login-illustration { display: none; }
 }
-.desk-login-card ul { display: grid; }
-.desk-login-card li button { width: 100%; display: flex; gap: 7px; padding: 7px 4px; text-align: start; }
-.desk-login-card li button:hover { background: var(--muted); }
-.desk-login-card li small { color: var(--desk-muted); }
 /* Stationery shared by the draft preview, signed original and A4 print. */
 .document-layout {
   display: grid; grid-template-columns: minmax(0, 1fr) 315px;

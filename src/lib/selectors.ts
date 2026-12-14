@@ -1,4 +1,4 @@
-import { TODAY, compareJalali, fromFaDigits } from "./dates"
+import { TODAY, compareJalali, daysInclusive, fromFaDigits } from "./dates"
 import { kindLabel } from "./labels"
 import { defaultDirectory } from "./org"
 import type { CartableTab, Jalali, Letter, RangeKey } from "./types"
@@ -63,22 +63,14 @@ export function onDesk(letter: Letter, userId: string, range: RangeKey, today: J
 export function inRange(letter: Letter, range: RangeKey, today: Jalali = TODAY): boolean {
   if (isOverdue(letter, today)) return true
   if (range === "month") return letter.createdAt.m === today.m && letter.createdAt.y === today.y
-  const horizon = range === "today" ? today.d : today.d + 7
-  const due =
-    letter.deadline.y === today.y &&
-    letter.deadline.m === today.m &&
-    letter.deadline.d >= today.d &&
-    letter.deadline.d <= horizon
-  const born =
-    letter.createdAt.y === today.y &&
-    letter.createdAt.m === today.m &&
-    letter.createdAt.d === today.d
-  if (range === "today") return due || born
-  return due || born || (letter.createdAt.d >= today.d - 7 && letter.createdAt.m === today.m)
+  const untilDue = daysInclusive(today, letter.deadline) - 1
+  const age = daysInclusive(letter.createdAt, today) - 1
+  const horizon = range === "today" ? 0 : 7
+  return (untilDue >= 0 && untilDue <= horizon) || (age >= 0 && age <= horizon)
 }
 
 export function normalizeQuery(value: string): string {
-  return fromFaDigits(value).replace(/\s+/g, " ").trim().toLowerCase()
+  return fromFaDigits(value).replace(/[يى]/g, "ی").replace(/ك/g, "ک").replace(/[\s\u200c]+/g, " ").trim().toLowerCase()
 }
 
 export function matchesQuery(letter: Letter, query: string, directory = defaultDirectory): boolean {

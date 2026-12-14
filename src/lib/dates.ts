@@ -62,16 +62,52 @@ export function monthName(month: number): string {
   return MONTHS[month] ?? ""
 }
 
-/** Saturday = 0. The demo date (14 Azar 1405) is a Saturday. */
+const DAY_MS = 86400000
+const yearStarts = new Map<number, number>()
+
+// March 23 is always in Farvardin. Use the same Persian calendar as tehranDate.
+function yearStart(y: number) {
+  const cached = yearStarts.get(y)
+  if (cached !== undefined) return cached
+  const march = Date.UTC(y + 621, 2, 23)
+  const start = march / DAY_MS - tehranDate(new Date(march)).d + 1
+  yearStarts.set(y, start)
+  return start
+}
+
+export function monthLength(y: number, m: number) {
+  return m <= 6 ? 31 : m <= 11 ? 30 : yearStart(y + 1) - yearStart(y) - 336
+}
+
+function dayIndex({ y, m, d }: Jalali) {
+  return yearStart(y) + (m - 1) * 30 + Math.min(m - 1, 6) + d - 1
+}
+
+export function shiftDate(date: Jalali, days: number) {
+  return tehranDate(new Date((dayIndex(date) + days) * DAY_MS))
+}
+
+export function dateValue({ y, m, d }: Jalali) {
+  return [y, String(m).padStart(2, "0"), String(d).padStart(2, "0")].join("/")
+}
+
+export function parseDateValue(value = ""): Jalali | null {
+  const text = fromFaDigits(value.trim())
+  // Earlier demo requests stored just the day of Azar 1405.
+  const legacy = /^[0-9]{1,2}$/.test(text)
+  if (!legacy && !/^[0-9]{4}[/][0-9]{1,2}[/][0-9]{1,2}$/.test(text)) return null
+  const [y, m, d] = legacy ? [TODAY.y, TODAY.m, Number(text)] : text.split("/").map(Number)
+  if (y < 1000 || m < 1 || m > 12 || d < 1 || d > monthLength(y, m)) return null
+  return { y, m, d }
+}
+
+/** Saturday = 0. */
 export function weekdayIndex(date: Jalali): number {
-  const anchor = TODAY
-  const anchorWeekday = 0
-  const diff = date.d - anchor.d
-  return (anchorWeekday + diff + 70) % 7
+  return (new Date(dayIndex(date) * DAY_MS).getUTCDay() + 1) % 7
 }
 
 export function daysInclusive(start: Jalali, end: Jalali): number {
-  return end.d - start.d + 1
+  return dayIndex(end) - dayIndex(start) + 1
 }
 
 export function parseAmount(input: string, allowDecimal = false): number | null {

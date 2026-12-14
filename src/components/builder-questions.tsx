@@ -8,11 +8,11 @@ import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ChoiceSelect } from "@/components/ui/form-choice"
 import { toFa } from "@/lib/dates"
-import { addSuggestedField, addWrittenQuestion, deleteQuestion, fieldTypes, moveBuilderItem, suggestedFields, updateQuestion } from "@/lib/form-builder"
+import { addSuggestedField, addWrittenQuestion, deleteQuestion, fieldTypes, moveQuestion, suggestedFields, updateQuestion } from "@/lib/form-builder"
 import { SYSTEM_VARIABLES } from "@/lib/forms"
 import type { FieldType, FormField, FormTemplate } from "@/lib/types"
 
-const icons = { text: TextCursorInput, textarea: Text, number: Hash, amount: CircleDollarSign, date: CalendarDays, select: ListChecks, multiselect: ListChecks }
+export const questionIcons = { text: TextCursorInput, textarea: Text, number: Hash, amount: CircleDollarSign, date: CalendarDays, select: ListChecks, multiselect: ListChecks }
 
 export function BuilderField({ label, children, id }: { label: string; children: ReactNode; id?: string }) {
   return <div className="studio-field"><label htmlFor={id}>{label}</label>{children}</div>
@@ -32,14 +32,14 @@ export function BuilderQuestions({ form, onChange }: { form: FormTemplate; onCha
   const trigger = useRef<HTMLButtonElement>(null)
   const presets = suggestedFields(form)
 
-  return <section className="surface studio-panel">
+  return <section className="surface studio-panel" aria-label="پرسش‌های فرم">
     <div className="studio-section-head">
       <h2>پرسش‌های فرم</h2>
       {form.fields.length > 0 && <span>{toFa(form.fields.length)} پرسش</span>}
     </div>
     {form.fields.length > 0 && <ol className="studio-list">
       {form.fields.map((field, index) => {
-        const Icon = icons[field.type]
+        const Icon = questionIcons[field.type]
         return <li key={field.id} className="studio-row">
           <span className="studio-symbol"><Icon size={19} /></span>
           <button type="button" className="studio-row-main" onClick={(event) => {
@@ -50,14 +50,14 @@ export function BuilderQuestions({ form, onChange }: { form: FormTemplate; onCha
               <small>{fieldTypes.find((type) => type.id === field.type)?.label} · {field.required ? "الزامی" : "اختیاری"}</small></span>
             <Pencil size={15} aria-hidden />
           </button>
-          <BuilderMoves index={index} length={form.fields.length} label={field.label} onMove={(offset) => onChange({ ...form, fields: moveBuilderItem(form.fields, index, offset) })} />
+          {form.fields.length > 1 && <BuilderMoves index={index} length={form.fields.length} label={field.label} onMove={(offset) => onChange(moveQuestion(form, index, offset))} />}
         </li>
       })}
     </ol>}
     <button type="button" className="studio-add" onClick={(event) => { trigger.current = event.currentTarget; setEditing("new") }}>
       <Plus size={19} /> افزودن پرسش
     </button>
-    {form.fields.length === 0 && presets.length > 0 && <div className="studio-suggestions">
+    {presets.length > 0 && <div className="studio-suggestions">
       {presets.map((field) => <Button key={field.variable} variant="outline" type="button" onClick={() => onChange(addSuggestedField(form, field))}><Plus />{field.label}</Button>)}
     </div>}
     {editing && <QuestionDialog form={form} field={editing === "new" ? undefined : editing} onChange={onChange}
@@ -153,7 +153,7 @@ function QuestionDialog({ form, field, onChange, onClose }: {
           <label htmlFor={id + "-required"}>پاسخ الزامی</label>
         </div>
         {field && <details className="studio-details">
-          <summary>کد پاسخ در متن نامه</summary>
+          <summary>تنظیمات پیشرفتهٔ پاسخ</summary>
           <BuilderField id={id + "-key"} label="کد پاسخ"><Input id={id + "-key"} value={variable} onChange={(event) => setVariable(event.target.value)} /></BuilderField>
         </details>}
         {error && <p role="alert" className="studio-error">{error}</p>}

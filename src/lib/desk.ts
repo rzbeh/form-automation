@@ -1,25 +1,35 @@
-import { TODAY, tehranDate } from "./dates"
+import { dateValue, shiftDate, TODAY, tehranDate } from "./dates"
 import { correspondenceForm, availableForms, prepareRequest, revisionForm } from "./employee-forms"
 import { formActivity, existingLetterActivity, type Activity } from "./activity"
+import { namiCompany, type DeskCompany } from "./nami-companies"
+import { delegates, originalAccounts, demoAccounts } from "./nami-accounts"
+import { networkForms } from "./network-forms"
+import { sampleCorrespondence } from "./sample-correspondence"
+import { namiScenarios } from "./nami-scenarios"
 import { initialOrganization, makeDirectory, type Directory, type Organization, type OrganizationChange, type User } from "./org"
-import { canEditForm, validateForm } from "./forms"
+import { canEditForm, publicationIssue } from "./forms"
 import { isInvolved } from "./selectors"
 import type { DecisionAction, FormTemplate, Letter, LetterKind, PreparedLetter, SignatureStrokes } from "./types"
 import { makeStep, registerLetter } from "./workflow"
 
-export const demoAccounts = [
-  { id: "reza", username: "farm", password: "Farm-4178", name: "رضا مرادی", company: "مجتمع گوشتی", sign: "ر. مرادی" },
-  { id: "bahram", username: "feed", password: "Feed-4178", name: "بهرام قاسمی", company: "کارخانه خوراک", sign: "ب. قاسمی" },
-  { id: "hatch-manager", username: "hatch", password: "Hatch-4178", name: "پویا رستمی", company: "جوجه‌کشی", sign: "پ. رستمی" },
-  { id: "javad", username: "plant", password: "Plant-4178", name: "جواد صالحی", company: "کشتارگاه", sign: "ج. صالحی" },
-  { id: "amirhossein", username: "holding", password: "Holding-4178", name: "امیرحسین نامی", company: "ستاد هلدینگ", sign: "ا. نامی" },
-] as const
+export { demoAccounts }
+
+export type LetterDraft = {
+  id: string
+  version: number
+  ownerId: string
+  desk: string
+  values: Record<string, string>
+}
+export type DraftRef = Pick<LetterDraft, "id" | "version">
 
 export type DeskData = {
+  namiSeedVersion?: number
   organization: Organization
   letters: Letter[]
   forms: FormTemplate[]
   formDrafts: FormTemplate[]
+  letterDrafts?: LetterDraft[]
   activity: Activity[]
   accountSignatures?: Record<string, SignatureStrokes>
 }
@@ -28,7 +38,9 @@ export type DeskSnapshot = Omit<DeskData, "accountSignatures"> & { userId: strin
 export type Submission = { kind: LetterKind; formId?: string; values: Record<string, string> }
 export type DeskCommand =
   | { type: "signature"; strokes: SignatureStrokes }
-  | { type: "send"; submission: Submission }
+  | { type: "send"; submission: Submission; draft?: DraftRef }
+  | { type: "save-letter"; desk: string; values: Record<string, string>; draft?: DraftRef }
+  | { type: "discard-letter"; draft: DraftRef }
   | { type: "revise"; id: string; submission: Submission | string }
   | { type: "act"; id: string; action: Exclude<DecisionAction, "resubmit">; note: string; stepId?: string }
   | { type: "save-draft" | "publish-form"; form: FormTemplate }
@@ -37,12 +49,24 @@ export type DeskCommand =
 
 export function deskOrganization(): Organization {
   const original = initialOrganization()
-  const users = demoAccounts.map(({ id }) => ({ ...original.users.find((person) => person.id === id)!, roleId: id === "amirhossein" ? "admin" : "manager" }))
-  const companyOrder = users.map((user) => user.companyId)
-  return { ...original, users, companyOrder,
-    companies: Object.fromEntries(companyOrder.map((id) => [id, original.companies[id]])),
+  const users = originalAccounts.map(({ id }) => ({ ...original.users.find((person) => person.id === id)!, roleId: id === "amirhossein" ? "admin" : "manager" }))
+  const companyOrder = originalAccounts.map((account) => account.companyId)
+  const organization: Organization = { ...original, users, companyOrder,
+    companies: Object.fromEntries(companyOrder.map((id) => [id, namiCompany(id)])),
     companyManager: Object.fromEntries(users.map((user) => [user.companyId, user.id])),
     workflow: { ...makeDirectory(original).workflow, hiddenForms: ["leave", "feed", "vaccine"] },
+  }
+  addNetworkDesks(organization)
+  return organization
+}
+
+function addNetworkDesks(organization: Organization) {
+  for (const { id, companyId, name, title } of delegates) {
+    if (organization.companies[companyId] || organization.users.some((user) => user.id === id)) continue
+    organization.companies[companyId] = namiCompany(companyId)
+    organization.companyOrder.push(companyId)
+    organization.companyManager[companyId] = id
+    organization.users.push({ id, companyId, name, title, roleId: "manager", bg: "#dcefed", fg: "#185b58" })
   }
 }
 
@@ -73,7 +97,78 @@ export function freshDesk(): DeskData {
     if (!prepared.ok) throw new Error(prepared.error)
     letters.push(registerLetter(letters, { ...prepared.letter, title: form.title }))
   }
-  return { organization, letters, forms: samples.map(({ form }) => form), formDrafts: [], activity: existingLetterActivity(letters) }
+  const data: DeskData = { organization, letters, forms: samples.map(({ form }) => form), formDrafts: [], activity: existingLetterActivity(letters) }
+  upgradeNamiDesk(data)
+  return data
+}
+
+// Called inside the desk write queue. Existing correspondence and its signed
+// snapshots stay intact, even if an administrator later removes a seed form.
+export function upgradeNamiDesk(data: DeskData): boolean {
+  const version = data.namiSeedVersion ?? 0
+  if (version >= 3) return false
+  if (version < 2) upgradeCompanyForms(data, version)
+
+  const directory = makeDirectory(data.organization)
+  const today = tehranDate(new Date())
+  const added: Letter[] = []
+  for (const sample of sampleCorrespondence) {
+    const sender = directory.userById(directory.companyManager[sample.from])
+    const recipient = directory.userById(directory.companyManager[sample.to])
+    if (sender?.companyId !== sample.from || recipient?.companyId !== sample.to) continue
+    const values = {
+      company: sample.to, recipient: recipient.id, subject: sample.subject,
+      body: "با سلام و احترام،\n" + sample.body + "\nبا سپاس\n" + sender.name,
+      needed: dateValue(shiftDate(today, 3)),
+    }
+    const result = prepareDeskRequest(correspondenceForm, sender, values, directory, today)
+    if (!result.ok) throw new Error(result.error)
+    added.push(registerLetter([...data.letters, ...added], result.letter))
+  }
+  data.letters.push(...added)
+  data.activity.push(...existingLetterActivity(added))
+  data.namiSeedVersion = 3
+  return true
+}
+
+function upgradeCompanyForms(data: DeskData, version: number) {
+  const { organization } = data
+  addNetworkDesks(organization)
+  const legacy = initialOrganization().companies
+  const accounts = new Map<DeskCompany, User>()
+  for (const account of demoAccounts) {
+    const person = organization.users.find((user) => user.id === account.id)
+    const id = account.companyId
+    if (!person || person.companyId !== id) continue
+    const company = organization.companies[id]
+    if (!company) continue
+    const next = namiCompany(id)
+    if (version < 1 && company.name === legacy[id]?.name && company.full === legacy[id].full) {
+      organization.companies[id] = { ...company, ...next, place: company.place === legacy[id].place ? next.place : company.place }
+    } else if (company.name !== next.name || company.full !== next.full) continue
+    accounts.set(id, person)
+  }
+
+  const directory = makeDirectory(organization)
+  const today = tehranDate(new Date())
+  const previous = version < 1 ? namiScenarios(today) : []
+  for (const sample of [...previous, ...networkForms(today)]) {
+    const author = accounts.get(sample.from)
+    const signers = sample.to.map((id) => accounts.get(id)).filter((user): user is User => !!user)
+    if (!author || signers.length !== sample.to.length) continue
+    if ([...data.forms, ...data.formDrafts].some((form) => form.id === sample.id) ||
+        data.letters.some((letter) => letter.templateSnapshot?.id === sample.id)) continue
+    const form = recurringForm(sample.id, sample.title, author, signers)
+    form.fields = sample.fields
+    form.body = "با سلام و احترام،\n" + sample.text + "\nبا سپاس\n{{نام}} · {{سمت}}"
+    const prepared = prepareDeskRequest({ kind: "custom", template: form, title: form.title, description: "", fields: form.fields }, author, sample.values, directory, today)
+    if (!prepared.ok) throw new Error(prepared.error)
+    data.forms.push(form)
+    if ("example" in sample && !sample.example) continue
+    const letter = registerLetter(data.letters, prepared.letter)
+    data.letters.push(letter)
+    data.activity.push(...existingLetterActivity([letter]))
+  }
 }
 
 export function canReadDeskLetter(letter: Letter, userId: string) {
@@ -89,7 +184,8 @@ export function deskSnapshot(data: DeskData, user: User, revision: number): Desk
   const visibleForms = new Set([...forms, ...formDrafts].map(({ id }) => id))
   const activity = data.activity.filter((event) => event.subject === "letter" ? visibleLetters.has(event.subjectId) :
     event.subject === "form" ? visibleForms.has(event.subjectId) : event.actorId === user.id)
-  return { organization: data.organization, letters, forms, formDrafts, activity, userId: user.id, revision, mySignature: data.accountSignatures?.[user.id] ?? [] }
+  const letterDrafts = data.letterDrafts?.filter((draft) => draft.ownerId === user.id) ?? []
+  return { organization: data.organization, letters, forms, formDrafts, letterDrafts, activity, userId: user.id, revision, mySignature: data.accountSignatures?.[user.id] ?? [] }
 }
 
 export function prepareDeskRequest(form: Parameters<typeof prepareRequest>[0], user: User, values: Record<string, string>, directory: Directory, today = tehranDate(new Date())) {
@@ -122,8 +218,8 @@ export function updateDeskForm(data: DeskData, user: User, command: Extract<Desk
     const form = { ...command.form, ownerId: previous?.ownerId ?? user.id }
     if ((form.companyId !== "all" && !directory.companies[form.companyId]) || !canEditForm(user, form, directory)) return "دسترسی ویرایش این قالب را ندارید."
     if (command.type === "publish-form") {
-      const issue = validateForm(form, directory)
-      if (issue) return issue
+      const issue = publicationIssue(form, directory)
+      if (issue) return issue.message
       data.forms = [form, ...data.forms.filter((item) => item.id !== id)]
       data.formDrafts = data.formDrafts.filter((item) => item.id !== id)
       data.activity.push(formActivity(published ? "republish" : "publish", user, form, published, directory))

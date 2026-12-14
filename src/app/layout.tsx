@@ -13,6 +13,8 @@ import "./form-studio.css"
 import "./form-controls.css"
 import "./registry.css"
 import "./portfolio.css"
+import "./office.css"
+import "./correspondence.css"
 
 export const metadata: Metadata = {
   title: "نامی طیور · کارتابل",
@@ -25,12 +27,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="h-svh overflow-hidden font-sans text-foreground">
         <ThemeProvider forcedTheme="light" enableSystem={false}>
           <DirectionProvider direction="rtl">
-            <StoreProvider>
-              <Suspense fallback={<main className="desk-login" role="status">در حال باز کردن کارتابل…</main>}>
+            <Suspense fallback={<main className="desk-login" role="status">در حال باز کردن کارتابل…</main>}>
+              <StoreProvider>
                 <Shell>{children}</Shell>
-              </Suspense>
-              <Toaster position="top-center" />
-            </StoreProvider>
+              </StoreProvider>
+            </Suspense>
+            <Toaster position="top-center" />
           </DirectionProvider>
         </ThemeProvider>
       </body>

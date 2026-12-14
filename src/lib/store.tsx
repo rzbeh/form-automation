@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { deskOrganization, submissionOf, type DeskCommand, type DeskSnapshot } from "@/lib/desk"
+import { deskOrganization, submissionOf, type DeskCommand, type DeskSnapshot, type DraftRef, type LetterDraft } from "@/lib/desk"
 import { makeDirectory, type OrganizationChange, type User } from "@/lib/org"
 import type { CartableTab, DecisionAction, FormTemplate, PreparedLetter, SignatureStrokes } from "@/lib/types"
 
@@ -21,6 +21,9 @@ type Store = {
   letters: DeskSnapshot["letters"]
   forms: FormTemplate[]
   formDrafts: FormTemplate[]
+  letterDrafts: LetterDraft[]
+  saveLetter: (desk: string, values: Record<string, string>, draft?: DraftRef) => Promise<string | undefined>
+  discardLetter: (draft: DraftRef) => Promise<string | undefined>
   activity: DeskSnapshot["activity"]
   search: string
   cartableTab: CartableTab
@@ -35,7 +38,7 @@ type Store = {
   removeForm: (id: string) => Promise<string | undefined>
   act: (id: string, action: Exclude<DecisionAction, "resubmit">, note: string) => Promise<DecisionResult>
   resubmit: (id: string, body: string | PreparedLetter) => Promise<DecisionResult>
-  sendReviewed: (letter: PreparedLetter) => Promise<{ error: string } | { id: string }>
+  sendReviewed: (letter: PreparedLetter, draft?: DraftRef) => Promise<{ error: string } | { id: string }>
 }
 
 const StoreContext = createContext<Store | null>(null)
@@ -58,6 +61,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [cartableTab, setCartableTab] = useState<CartableTab>("all")
   const [drafts, setDrafts] = useState<Record<string, FormTemplate>>({})
   const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const saves = useRef(new Map<string, { form: FormTemplate; result: Promise<Reply> }>())
   const epoch = useRef(0)
 
   const refresh = useCallback(async () => {
@@ -82,11 +86,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { window.clearInterval(poll); window.removeEventListener("focus", check) }
   }, [userId, refresh])
 
-  const run = useCallback((command: DeskCommand) => {
+  const run = useCallback((command: DeskCommand | (() => Promise<DeskCommand>)) => {
     const generation = epoch.current
     const operation = queue.current.then(async () => {
       if (generation !== epoch.current) return { error: "نشست تغییر کرده است." } as Reply
-      const reply = await request(command)
+      const payload = typeof command === "function" ? await command() : command
+      if (generation !== epoch.current) return { error: "نشست تغییر کرده است." }
+      const reply = await request(payload)
       if (generation === epoch.current && reply.snapshot) {
         const next = reply.snapshot
         setSnapshot((current) => current && current.revision > next.revision ? current : next)
@@ -109,6 +115,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       directory, currentUser, users: directory.users, letters, search, cartableTab, setSearch, setCartableTab,
       hydrated, signedIn: !!snapshot, activity: snapshot?.activity ?? [], forms: snapshot?.forms ?? [],
       formDrafts: [...Object.values(drafts), ...(snapshot?.formDrafts ?? []).filter((item) => !drafts[item.id])],
+      letterDrafts: snapshot?.letterDrafts ?? [],
+      saveLetter: async (desk, values, draft) => (await run({ type: "save-letter", desk, values, draft })).error,
+      discardLetter: async (draft) => (await run({ type: "discard-letter", draft })).error,
       signIn: async (username, password) => {
         const generation = ++epoch.current
         const reply = await request({ type: "login", username, password })
@@ -120,8 +129,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSnapshot(reply.snapshot)
       },
       signOut: async () => {
-        ++epoch.current
         await queue.current
+        ++epoch.current
         const reply = await request({ type: "logout" })
         if (reply.error) { toast.error(reply.error); return }
         setSnapshot(null)
@@ -132,9 +141,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveOrganization: async (change) => (await run({ type: "organization", change })).error,
       saveDraft: async (form) => {
         setDrafts((current) => ({ ...current, [form.id]: form }))
-        const reply = await run({ type: "save-draft", form })
+        const pending = saves.current.get(form.id)
+        if (pending) {
+          pending.form = form
+          return (await pending.result).error
+        }
+        // Keep one queued write for a burst of typing. Later commands wait for it.
+        const batch = {
+          form,
+          result: run(async (): Promise<DeskCommand> => {
+            await new Promise((resolve) => setTimeout(resolve, 280))
+            saves.current.delete(form.id)
+            return { type: "save-draft", form: batch.form }
+          }),
+        }
+        saves.current.set(form.id, batch)
+        const reply = await batch.result
+        if (saves.current.get(form.id) === batch) saves.current.delete(form.id)
         setDrafts((current) => {
-          if (current[form.id] !== form) return current
+          if (current[form.id] !== batch.form) return current
           const next = { ...current }
           delete next[form.id]
           return next
@@ -147,8 +172,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       removeForm: async (id) => (await run({ type: "remove-form", id })).error,
       act: (id, action, note) => decision({ type: "act", id, action, note, stepId: letters.find((letter) => letter.id === id)?.steps.find((step) => step.status === "active")?.id }),
       resubmit: (id, body) => decision({ type: "revise", id, submission: typeof body === "string" ? body : submissionOf(body) }),
-      sendReviewed: async (letter) => {
-        const reply = await run({ type: "send", submission: submissionOf(letter) })
+      sendReviewed: async (letter, draft) => {
+        const reply = await run({ type: "send", submission: submissionOf(letter), draft })
         return reply.id ? { id: reply.id } : { error: reply.error ?? "نامه ثبت نشد." }
       },
     }

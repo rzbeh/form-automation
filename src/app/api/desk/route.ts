@@ -1,12 +1,13 @@
-import { randomBytes, randomUUID, timingSafeEqual, createHash } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 import { letterActivity } from "@/lib/activity"
 import { tehranDate } from "@/lib/dates"
-import { canReadDeskLetter, demoAccounts, deskSnapshot, freshDesk, resolveSubmission, updateDeskForm, type DeskCommand, type DeskData, type Submission } from "@/lib/desk"
-import { changeOrganization, makeDirectory, type User } from "@/lib/org"
+import { canReadDeskLetter, demoAccounts, deskSnapshot, freshDesk, upgradeNamiDesk, resolveSubmission, updateDeskForm, type DeskCommand, type Submission } from "@/lib/desk"
+import { authenticate, saveDirectory, type StoredDesk } from "@/lib/desk-administration"
+import { makeDirectory, type User } from "@/lib/org"
 import { activeStep, isActionable } from "@/lib/selectors"
 import type { FormTemplate, SignatureStrokes } from "@/lib/types"
 import { act, registerLetter, resubmit } from "@/lib/workflow"
@@ -16,7 +17,7 @@ const lifetime = 8 * 60 * 60
 const file = process.env.NAMI_DESK_FILE || join(process.cwd(), ".nami-demo", "desk.json")
 const sessions = new Map<string, { userId: string; expires: number }>()
 let queue: Promise<unknown> = Promise.resolve()
-type Stored = { revision: number; data: DeskData }
+type Stored = StoredDesk
 
 function ordered<T>(work: () => Promise<T>) {
   const result = queue.then(work)
@@ -25,12 +26,18 @@ function ordered<T>(work: () => Promise<T>) {
 }
 
 async function readDesk(): Promise<Stored> {
+  let stored: Stored
   try {
-    return JSON.parse(await readFile(/* turbopackIgnore: true */ file, "utf8")) as Stored
+    stored = JSON.parse(await readFile(/* turbopackIgnore: true */ file, "utf8")) as Stored
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
     return { revision: 0, data: freshDesk() }
   }
+  if (upgradeNamiDesk(stored.data)) {
+    stored.revision++
+    await writeDesk(stored)
+  }
+  return stored
 }
 
 async function writeDesk(stored: Stored) {
@@ -43,7 +50,6 @@ async function writeDesk(stored: Stored) {
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } })
 const fail = (error: string, status = 400) => json({ error }, status)
 const unauthorized = () => fail("برای ادامه وارد حساب خود شوید.", 401)
-const hash = (value: string) => createHash("sha256").update(value).digest()
 
 function validSubmission(input: unknown): input is Submission {
   if (!input || typeof input !== "object") return false
@@ -72,8 +78,33 @@ function validSignature(input: unknown): input is SignatureStrokes {
       point.every((value) => typeof value === "number" && value >= 0 && value <= 1)))
 }
 
-function mutate(data: DeskData, user: User, command: DeskCommand) {
+async function mutate(stored: Stored, user: User, command: DeskCommand) {
+  const data = stored.data
   const directory = makeDirectory(data.organization)
+  if (command.type === "save-letter" || command.type === "discard-letter" || command.type === "send") {
+    const drafts = data.letterDrafts ?? []
+    const ref = command.draft
+    const previous = drafts.find((item) => item.ownerId === user.id && item.id === ref?.id)
+    if (ref && (!previous || previous.version !== ref.version)) {
+      return { error: "پیش‌نویس تغییر کرده است. آن را دوباره از کارتابل باز کنید." }
+    }
+    if (command.type === "save-letter") {
+      if (!directory.companyOrder.includes(command.desk) || !validSubmission({ kind: "correspondence", values: command.values })) {
+        return { error: "مشخصات پیش‌نویس معتبر نیست." }
+      }
+      const draft = {
+        id: previous?.id ?? randomUUID(), ownerId: user.id, version: (previous?.version ?? 0) + 1,
+        desk: command.desk, values: command.values,
+      }
+      data.letterDrafts = [draft, ...drafts.filter((item) => item !== previous)]
+      return { id: draft.id }
+    }
+    if (command.type === "discard-letter") {
+      if (!previous) return { error: "پیش‌نویس پیدا نشد." }
+      data.letterDrafts = drafts.filter((item) => item !== previous)
+      return { message: "پیش‌نویس حذف شد." }
+    }
+  }
   if (command.type === "signature") {
     if (!validSignature(command.strokes)) return { error: "طرح امضا معتبر نیست." }
     data.accountSignatures ??= {}
@@ -85,6 +116,10 @@ function mutate(data: DeskData, user: User, command: DeskCommand) {
     if (!validSubmission(command.submission)) return { error: "اطلاعات فرم کامل نیست." }
     const prepared = resolveSubmission(data, user, command.submission, directory)
     if (!prepared.ok) return { error: prepared.error }
+    if (command.draft) {
+      if (prepared.letter.kind !== "correspondence") return { error: "نوع پیش‌نویس با نامه مطابقت ندارد." }
+      data.letterDrafts = data.letterDrafts?.filter((item) => item.id !== command.draft?.id || item.ownerId !== user.id)
+    }
     const letter = registerLetter(data.letters, prepared.letter)
     data.letters.unshift(letter)
     data.activity.push(letterActivity(letter, user.id, "register", undefined, directory))
@@ -105,8 +140,9 @@ function mutate(data: DeskData, user: User, command: DeskCommand) {
       if (command.action === "approve") {
         const decision = result.letter.steps.find((step) => step.id === command.stepId)?.decisions.at(-1)
         const mark = demoAccounts.find(({ id }) => id === user.id)?.sign
-        if (!decision || decision.userId !== user.id || !mark) return { error: "امضای این حساب در دسترس نیست." }
-        const signature = { name: user.name, title: user.title, mark, serial: randomUUID().slice(0, 8).toUpperCase(), strokes: data.accountSignatures?.[user.id] }
+        if (!mark && !data.accountSignatures?.[user.id]?.length) return { error: "ابتدا در پروفایل، امضای خود را ثبت کنید." }
+        if (!decision || decision.userId !== user.id) return { error: "امضای این حساب در دسترس نیست." }
+        const signature = { name: user.name, title: user.title, mark: mark ?? user.name, serial: randomUUID().slice(0, 8).toUpperCase(), strokes: data.accountSignatures?.[user.id] }
         decision.signature = signature
         const event = result.letter.thread.findLast((entry) => entry.userId === user.id && entry.action === "approve")
         if (event) event.signature = signature
@@ -132,10 +168,8 @@ function mutate(data: DeskData, user: User, command: DeskCommand) {
   }
   if (command.type === "organization") {
     if (!directory.hasPermission(user, "admin")) return { error: "دسترسی مدیریت سامانه لازم است." }
-    if (command.change.kind === "user") return { error: "حساب‌های این دمو از فهرست ورود تعریف شده‌اند." }
-    const update = changeOrganization(data.organization, command.change)
-    if (typeof update === "string") return { error: update }
-    data.organization = update
+    const issue = await saveDirectory(stored, command.change)
+    if (issue) return { error: issue }
     return { message: "تغییرات ذخیره شد." }
   }
   if (command.type === "save-draft" || command.type === "publish-form" || command.type === "discard-draft" || command.type === "remove-form") {
@@ -154,12 +188,20 @@ async function accountId() {
   sessions.delete(token)
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const id = await accountId()
     if (!id) return unauthorized()
     return await ordered(async () => {
-      const { data, revision } = await readDesk()
+      const stored = await readDesk()
+      const key = new URL(request.url).searchParams.get("cover")
+      if (key !== null) {
+        const photo = /^[0-9a-f]{64}$/.test(key) && stored.photos?.[key]
+        return photo ? new Response(new Uint8Array(Buffer.from(photo, "base64")), {
+          headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff" },
+        }) : fail("تصویر پیدا نشد.", 404)
+      }
+      const { data, revision } = stored
       const user = data.organization.users.find((person) => person.id === id)
       return user ? json({ snapshot: deskSnapshot(data, user, revision) }) : unauthorized()
     })
@@ -178,13 +220,11 @@ export async function POST(request: Request) {
     const command = JSON.parse(raw) as DeskCommand | { type: "login"; username: string; password: string } | { type: "logout" }
     if (command?.type === "login") {
       if (typeof command.username !== "string" || typeof command.password !== "string") return fail("نام کاربری و گذرواژه را وارد کنید.")
-      const account = demoAccounts.find(({ username }) => username === command.username.trim().toLowerCase())
-      if (!account || !timingSafeEqual(hash(command.password), hash(account.password))) return fail("نام کاربری یا گذرواژه درست نیست.", 401)
       return ordered(async () => {
         const stored = await readDesk()
+        const user = await authenticate(stored, command.username, command.password)
+        if (!user) return fail("نام کاربری یا گذرواژه درست نیست.", 401)
         if (stored.revision === 0) { stored.revision = 1; await writeDesk(stored) }
-        const user = stored.data.organization.users.find((person) => person.id === account.id)
-        if (!user) return unauthorized()
         const jar = await cookies()
         const previous = jar.get(cookieName)?.value
         if (previous) sessions.delete(previous)
@@ -209,10 +249,16 @@ export async function POST(request: Request) {
       const stored = await readDesk()
       const user = stored.data.organization.users.find((person) => person.id === id)
       if (!user) return unauthorized()
-      const result = mutate(stored.data, user, command)
+      const result = await mutate(stored, user, command)
       if (result.error) return fail(result.error, 409)
       stored.revision++
       await writeDesk(stored)
+      if (command.type === "organization" && command.change.kind === "user" && command.change.password) {
+        const token = (await cookies()).get(cookieName)?.value
+        for (const [key, session] of sessions) {
+          if (session.userId === command.change.user.id && key !== token) sessions.delete(key)
+        }
+      }
       return json({ ...result, snapshot: deskSnapshot(stored.data, user, stored.revision) })
     })
   } catch (error) {
