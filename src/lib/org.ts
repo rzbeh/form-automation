@@ -76,7 +76,7 @@ export const users: User[] = [
   { id: "javad", name: "جواد صالحی", title: "مدیر کشتارگاه", companyId: "slaughter", bg: "#f8e8e4", fg: "#8a3d2f" },
   { id: "homayoun", name: "همایون راد", title: "معاون مالی", companyId: "holding", bg: "#e8e8f4", fg: "#33336e" },
   { id: "shahram", name: "شهرام نیک‌پور", title: "معاون بازرگانی", companyId: "holding", bg: "#e5f0ea", fg: "#1d5c40" },
-  { id: "amirhossein", name: "امیرحسین نامی", title: "مدیرعامل هلدینگ", companyId: "holding", bg: "#171717", fg: "#f5f5f5" },
+  { id: "amirhossein", name: "جعفر میرزایی", title: "مدیرعامل هلدینگ", companyId: "holding", bg: "#171717", fg: "#f5f5f5" },
   { id: "mina", name: "مینا توکلی", title: "دبیرخانه و منابع انسانی", companyId: "holding", bg: "#f7e7dc", fg: "#8a4b28" },
   { id: "breeder-flock", name: "مریم کاویانی", title: "سالندار مرغ مادر و مسئول ثبت گله", companyId: "breeder", bg: "#e7f3ee", fg: "#0f6b45" },
   { id: "hatch-manager", name: "پویا رستمی", title: "مدیر جوجه‌کشی", companyId: "hatchery", bg: "#e0f0ef", fg: "#245752" },

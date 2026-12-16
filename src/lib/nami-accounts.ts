@@ -5,7 +5,7 @@ export const originalAccounts = [
   { id: "bahram", username: "feed", password: "Feed-4178", name: "بهرام قاسمی", companyId: "feed", sign: "ب. قاسمی" },
   { id: "hatch-manager", username: "hatch", password: "Hatch-4178", name: "پویا رستمی", companyId: "hatchery", sign: "پ. رستمی" },
   { id: "javad", username: "plant", password: "Plant-4178", name: "جواد صالحی", companyId: "slaughter", sign: "ج. صالحی" },
-  { id: "amirhossein", username: "holding", password: "Holding-4178", name: "امیرحسین نامی", companyId: "holding", sign: "ا. نامی" },
+  { id: "amirhossein", username: "holding", password: "Holding-4178", name: "جعفر میرزایی", companyId: "holding", sign: "ج. میرزایی" },
 ] as const
 
 // Fictional delegates only. No personal records are taken from the filings.

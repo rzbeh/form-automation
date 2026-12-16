@@ -106,7 +106,11 @@ export function freshDesk(): DeskData {
 // snapshots stay intact, even if an administrator later removes a seed form.
 export function upgradeNamiDesk(data: DeskData): boolean {
   const version = data.namiSeedVersion ?? 0
-  if (version >= 3) return false
+  if (version >= 4) return false
+  const ceo = data.organization.users.find((person) => person.id === "amirhossein")
+  if (ceo?.name === "امیرحسین نامی") ceo.name = "جعفر میرزایی"
+  data.namiSeedVersion = 4
+  if (version === 3) return true
   if (version < 2) upgradeCompanyForms(data, version)
 
   const directory = makeDirectory(data.organization)
@@ -127,7 +131,6 @@ export function upgradeNamiDesk(data: DeskData): boolean {
   }
   data.letters.push(...added)
   data.activity.push(...existingLetterActivity(added))
-  data.namiSeedVersion = 3
   return true
 }
 
